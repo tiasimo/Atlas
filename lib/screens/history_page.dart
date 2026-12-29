@@ -111,7 +111,7 @@ class _HistoryPageState extends State<HistoryPage> {
     final phone = Layout.isPhone(context);
     final side = phone ? 16.0 : Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
-    final top = Layout.windowChrome(context) + (phone ? 12 : 24);
+    final top = Layout.topChrome(context) + (phone ? 12 : 24);
 
     return ValueListenableBuilder<List<WatchEntry>>(
       valueListenable: WatchProgress.entries,

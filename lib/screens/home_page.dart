@@ -1,23 +1,24 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:flutter/services.dart';
 
 import '../core/layout.dart';
-import '../core/perf.dart';
+import '../core/nav.dart';
+import '../core/nav_sections.dart';
 import '../core/theme.dart';
 import '../data/tmdb.dart';
-import '../widgets/common.dart';
-import '../widgets/hero_carousel.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-
 import '../data/watch_progress.dart';
+import '../widgets/common.dart';
 import '../widgets/continue_watching.dart';
+import '../widgets/deck_hero.dart';
 import '../widgets/media_rows.dart';
 import '../widgets/page_scrollbar.dart';
+import 'concept_c_hubs.dart';
+import 'player_page.dart';
 
+/// Atlas Concept C Home: sculptural 3D DeckHero over a cover-tinted atmospheric bokeh wash,
+/// followed immediately above the fold by Continue Watching, optional Live TV shortcut, and shelves.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -26,121 +27,16 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const _idleToSpotlight = Duration(seconds: 10);
-
   final _scroll = ScrollController();
-  final _focus = FocusNode();
-  final _heroKey = GlobalKey<HeroCarouselState>();
   final _feed = HomeFeed.instance;
+  final _tint = ValueNotifier<Color?>(null);
   late Future<List<Media>> _hero = _feed.hero();
-
-  bool _immersive = false;
-  Timer? _idle;
-  DateTime _lastExit = DateTime(0);
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_onScroll);
-    _armIdle();
-  }
 
   @override
   void dispose() {
-    _idle?.cancel();
     _scroll.dispose();
-    _focus.dispose();
+    _tint.dispose();
     super.dispose();
-  }
-
-  bool get _atTop => !_scroll.hasClients || _scroll.offset <= 1;
-
-  /// Leaving spotlight briefly blocks re-entry so a trackpad's momentum can't bounce us back in.
-  bool get _cooledDown =>
-      DateTime.now().difference(_lastExit) > const Duration(milliseconds: 600);
-
-  /// Scrolling back up to the top (wheel, trackpad, scrollbar drag or touch) opens the spotlight.
-  void _onScroll() {
-    if (_immersive || !_atTop || !_cooledDown) return;
-    if (_scroll.position.userScrollDirection == ScrollDirection.forward) {
-      _setImmersive(true);
-    }
-  }
-
-  void _exitFromGesture() {
-    if (_immersive) _setImmersive(false);
-  }
-
-  /// Sitting still at the top of Home for a while drifts into spotlight mode.
-  void _armIdle() {
-    _idle?.cancel();
-    if (_immersive) return;
-    _idle = Timer(_idleToSpotlight, () {
-      if (mounted && _atTop) _setImmersive(true);
-    });
-  }
-
-  void _setImmersive(bool value) {
-    // phones never enter the spotlight, but must always be able to leave it (e.g. after rotating
-    // from landscape, where they count as wide, back to portrait)
-    if (value == _immersive || (value && Layout.isPhone(context))) return;
-    if (value && !_atTop) {
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOutCubic,
-      );
-    }
-    perfMark(value ? 'enter spotlight' : 'esci dal primo piano');
-    setState(() => _immersive = value);
-    if (!value) {
-      _lastExit = DateTime.now();
-      _armIdle();
-    }
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final hero = _heroKey.currentState;
-    switch (e.logicalKey) {
-      case LogicalKeyboardKey.arrowRight:
-        hero?.next();
-      case LogicalKeyboardKey.arrowLeft:
-        hero?.prev();
-      case LogicalKeyboardKey.arrowUp when _atTop:
-        _setImmersive(true);
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.escape
-          when _immersive:
-        _setImmersive(false);
-      default:
-        return KeyEventResult.ignored;
-    }
-    _armIdle();
-    return KeyEventResult.handled;
-  }
-
-  void _onPointerSignal(PointerSignalEvent e) {
-    _armIdle();
-    if (e is! PointerScrollEvent) return;
-    final dy = e.scrollDelta.dy;
-    if (_immersive && dy > 0) {
-      _exitFromGesture();
-    } else if (!_immersive && dy < 0 && _atTop && _cooledDown) {
-      // Wheel up while already at the top (the list can't move, so _onScroll won't fire).
-      _setImmersive(true);
-    }
-  }
-
-  /// Trackpads on desktop send pan gestures rather than wheel ticks.
-  void _onPanZoom(PointerPanZoomUpdateEvent e) {
-    final dy = e.panDelta.dy;
-    if (_immersive && dy < -4) {
-      _exitFromGesture();
-    } else if (!_immersive && dy > 4 && _atTop && _cooledDown) {
-      _setImmersive(true);
-    }
   }
 
   @override
@@ -149,12 +45,9 @@ class _HomePageState extends State<HomePage> {
     final ff = Layout.of(context);
     final phone = ff == FormFactor.phone;
     final w = size.width;
-    // rotated to portrait while in the spotlight: back to the normal page
-    if (phone && _immersive) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _setImmersive(false) : null);
-
-    final heroH = phone
-        ? (size.height * .74).clamp(460.0, 700.0)
-        : (size.height * .9).clamp(500.0, 1200.0);
+    final inset = Layout.inset(context);
+    final right = phone ? 16.0 : 44.0;
+    final top = Layout.topChrome(context) + (phone ? 12 : 22);
 
     final posterW = switch (ff) {
       FormFactor.phone => 108.0,
@@ -172,25 +65,21 @@ class _HomePageState extends State<HomePage> {
       FormFactor.desktop => (w * .14).clamp(200.0, 270.0),
     };
 
-    Widget posters(String title, Future<List<Media>> Function() load) =>
-        Shelf<Media>(
+    Widget posters(String title, Future<List<Media>> Function() load) => Shelf<Media>(
           title: title,
           load: load,
           itemWidth: posterW,
           itemHeight: posterW * 1.5,
-          itemBuilder: (_, m, _) =>
-              PosterCard(media: m, heroTag: 'home/$title/${m.key}'),
+          itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'home/$title/${m.key}'),
         );
-    Widget landscape(String title, Future<List<Media>> Function() load) =>
-        Shelf<Media>(
+    Widget landscape(String title, Future<List<Media>> Function() load) => Shelf<Media>(
           title: title,
           load: load,
           itemWidth: landW,
           itemHeight: landW * 9 / 16,
           itemBuilder: (_, m, _) => LandscapeCard(media: m),
         );
-    Widget top10(String title, Future<List<Media>> Function() load) =>
-        Shelf<Media>(
+    Widget top10(String title, Future<List<Media>> Function() load) => Shelf<Media>(
           title: title,
           load: load,
           maxItems: 10,
@@ -199,135 +88,125 @@ class _HomePageState extends State<HomePage> {
           itemBuilder: (_, m, i) => Top10Card(media: m, rank: i + 1),
         );
 
-    return Focus(
-      focusNode: _focus,
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: Listener(
-        onPointerHover: (_) => _armIdle(),
-        onPointerDown: (_) {
-          _armIdle();
-          _focus.requestFocus();
-        },
-        onPointerSignal: _onPointerSignal,
-        onPointerPanZoomUpdate: _onPanZoom,
-        child: PageScrollbar(
+    return ColoredBox(
+      color: VyseColors.bg,
+      child: Stack(children: [
+        Positioned(top: 0, left: 0, right: 0, child: DeckGlow(tint: _tint)),
+        PageScrollbar(
           controller: _scroll,
-          hidden: _immersive,
-          // Touch: in spotlight the list is locked, so a swipe up is what brings the rows back.
-          child: GestureDetector(
-            onVerticalDragUpdate: _immersive
-                ? (d) {
-                    if (d.delta.dy < -6) _exitFromGesture();
-                  }
-                : null,
-            child: ListView(
-              controller: _scroll,
-              padding: EdgeInsets.only(
-                bottom: phone ? 90 + MediaQuery.paddingOf(context).bottom : 40,
-              ),
-              physics: _immersive ? const NeverScrollableScrollPhysics() : null,
-              children: [
-                FutureBuilder<List<Media>>(
+          child: ListView(
+            controller: _scroll,
+            padding: EdgeInsets.only(bottom: phone ? 110 + MediaQuery.paddingOf(context).bottom : 48),
+            children: [
+              // Concept C 3D Deck Hero (replaces the giant 90%-screen banner so Continue Watching is visible immediately!)
+              Padding(
+                padding: EdgeInsets.fromLTRB(inset, top, right, phone ? 20 : 28),
+                child: FutureBuilder<List<Media>>(
                   future: _hero,
                   builder: (context, snap) {
                     if (snap.hasError) {
-                      return _HeroError(
-                        onRetry: () => setState(() => _hero = _feed.hero()),
-                      );
+                      return _HeroError(onRetry: () => setState(() => _hero = _feed.hero()));
                     }
-                    final items = (snap.data ?? const <Media>[])
-                        .where((m) => m.backdropPath != null)
-                        .take(8)
-                        .toList();
+                    final items = (snap.data ?? const <Media>[]).where((m) => m.poster('w500') != null).take(8).toList();
                     if (items.isEmpty) {
                       return SizedBox(
-                        height: heroH,
+                        height: phone ? 420 : 340,
                         child: Shimmer(
-                          child: ColoredBox(
-                            color: VyseColors.surface,
-                            child: SizedBox.expand(),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: ColoredBox(color: VyseColors.surface, child: const SizedBox.expand()),
                           ),
                         ),
                       );
                     }
-                    return HeroCarousel(
-                      key: _heroKey,
-                      items: items,
-                      scroll: _scroll,
-                      immersive: _immersive,
-                      height: _immersive ? size.height : heroH,
+                    return DeckHero(
+                      tint: _tint,
+                      slides: [
+                        for (final (i, m) in items.indexed)
+                          DeckSlide(
+                            key: 'home/hero/${m.key}',
+                            image: m.poster('w500'),
+                            label: 'In primo piano  ·  #${i + 1}',
+                            title: m.title,
+                            meta: [
+                              if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}',
+                              m.kind,
+                              if (m.year != null && m.year!.isNotEmpty) m.year!,
+                            ].join('  ·  '),
+                            overview: m.overview,
+                            action: 'Guarda ora',
+                            actionIcon: Icons.play_arrow_rounded,
+                            onOpen: () => openPlayer(context, m, episode: m.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
+                            secondaryAction: 'Dettagli',
+                            secondaryIcon: Icons.info_outline_rounded,
+                            onSecondary: () => openDetails(context, m),
+                          ),
+                      ],
                     );
                   },
                 ),
-                IgnorePointer(
-                  ignoring: _immersive,
-                  child: _FadeAway(
-                    hidden: _immersive,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(height: phone ? 8 : 4),
-                        const ContinueWatchingRow(),
-                        landscape('Di tendenza ora', _feed.hero),
-                        _BecauseRow(hero: _hero, feed: _feed, posterWidth: posterW),
-                        top10("I 10 film più visti oggi", _feed.topMoviesToday),
-                        posters('Le serie che guardano tutti', _feed.popularTv),
-                        Shelf<WatchProvider>(
-                          title: 'Servizi di streaming',
-                          load: _feed.providers,
-                          itemWidth: phone ? 120 : 172,
-                          itemHeight: phone ? 92 : 118,
-                          maxItems: 40,
-                          itemBuilder: (_, p, _) => PlatformTile(provider: p),
-                        ),
-                        landscape('Ora al cinema', _feed.nowPlaying),
-                        posters('Anime consigliati', _feed.anime),
-                        top10("Le 10 serie più viste oggi", _feed.topTvToday),
-                        const GenreGrid(),
-                        posters('I grandi di sempre', _feed.topRated),
-                        landscape('In arrivo', _feed.upcoming),
-                        const _Footer(),
-                      ],
+              ),
+              // Subtle Live TV shortcut bar — disappears automatically when TV Live is turned OFF in Settings
+              ListenableBuilder(
+                listenable: ModuleLayout.changes,
+                builder: (context, _) {
+                  if (!ModuleLayout.isOn(SubModule.live)) return const SizedBox.shrink();
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(inset, 0, right, 18),
+                    child: Pressable(
+                      onTap: () => Navigator.of(context).push(ShellRoute(child: const WatchHubPage(initialTab: 'live'))),
+                      builder: (context, hovered, _) => Glass(
+                        radius: 20,
+                        opacity: VyseColors.light ? .72 : (hovered ? .14 : .09),
+                        borderColor: VyseColors.ink.withValues(alpha: hovered ? .22 : .13),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                        child: Row(children: [
+                          Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFFF4D6D), shape: BoxShape.circle)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'TV in diretta · Partite live e canali IPTV',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: VyseColors.text),
+                            ),
+                          ),
+                          Text('Apri →', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: VyseColors.accent)),
+                        ]),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
+                  );
+                },
+              ),
+              const ContinueWatchingRow(),
+              landscape('Di tendenza ora', _feed.hero),
+              _BecauseRow(hero: _hero, feed: _feed, posterWidth: posterW),
+              top10("I 10 film più visti oggi", _feed.topMoviesToday),
+              posters('Le serie che guardano tutti', _feed.popularTv),
+              Shelf<WatchProvider>(
+                title: 'Servizi di streaming',
+                load: _feed.providers,
+                itemWidth: phone ? 120 : 172,
+                itemHeight: phone ? 92 : 118,
+                maxItems: 40,
+                itemBuilder: (_, p, _) => PlatformTile(provider: p),
+              ),
+              landscape('Ora al cinema', _feed.nowPlaying),
+              ListenableBuilder(
+                listenable: ModuleLayout.changes,
+                builder: (_, _) => ModuleLayout.isOn(SubModule.anime) ? posters('Anime consigliati', _feed.anime) : const SizedBox.shrink(),
+              ),
+              top10("Le 10 serie più viste oggi", _feed.topTvToday),
+              const GenreGrid(),
+              posters('I grandi di sempre', _feed.topRated),
+              landscape('In arrivo', _feed.upcoming),
+              const _Footer(),
+            ],
           ),
         ),
-      ),
+      ]),
     );
   }
-}
-
-/// Fades the rows out under a background-coloured overlay instead of with Opacity (which
-/// composites every poster through an off-screen buffer each frame). The rows keep painting
-/// underneath (they're off-screen in the spotlight anyway) so their layers and textures survive
-/// the round trip instead of being rebuilt and re-uploaded on the way back.
-class _FadeAway extends StatelessWidget {
-  const _FadeAway({required this.hidden, required this.child});
-  final bool hidden;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: hidden ? 1 : 0),
-    duration: const Duration(milliseconds: 380),
-    curve: Curves.easeOut,
-    child: child,
-    builder: (context, t, child) => Stack(
-      children: [
-        child!,
-        if (t > 0)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ColoredBox(color: VyseColors.bg.withValues(alpha: t)),
-            ),
-          ),
-      ],
-    ),
-  );
 }
 
 class _HeroError extends StatelessWidget {
@@ -336,27 +215,20 @@ class _HeroError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 420,
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.cloud_off_rounded,
-            size: 36,
-            color: VyseColors.textFaint,
+        height: 320,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.cloud_off_rounded, size: 36, color: VyseColors.textFaint),
+              const SizedBox(height: 12),
+              Text("Impossibile raggiungere TMDB. Controlla la connessione.", style: TextStyle(color: VyseColors.textDim)),
+              const SizedBox(height: 14),
+              TextButton(onPressed: onRetry, child: const Text('Riprova')),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            "Impossibile raggiungere TMDB. Controlla la connessione.",
-            style: TextStyle(color: VyseColors.textDim),
-          ),
-          const SizedBox(height: 14),
-          TextButton(onPressed: onRetry, child: const Text('Riprova')),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 }
 
 class _Footer extends StatelessWidget {
@@ -364,31 +236,23 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(Layout.inset(context), 18, 24, 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(height: 1, color: VyseColors.stroke),
-        const SizedBox(height: 22),
-        const Row(
+        padding: EdgeInsets.fromLTRB(Layout.inset(context), 18, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            VyseMark(size: 24),
-            SizedBox(width: 8),
-            VyseWordmark(fontSize: 15),
+            Container(height: 1, color: VyseColors.stroke),
+            const SizedBox(height: 22),
+            const Row(children: [VyseMark(size: 24), SizedBox(width: 10), VyseWordmark(fontSize: 15)]),
+            const SizedBox(height: 14),
+            Text(
+              'Questo prodotto usa le API di TMDB ma non è approvato né certificato da TMDB.',
+              style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
+            ),
           ],
         ),
-        const SizedBox(height: 14),
-        Text(
-          'Questo prodotto usa le API di TMDB ma non è approvato né certificato da TMDB.',
-          style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
-        ),
-      ],
-    ),
-  );
+      );
 }
 
-/// "If you like …": recommendations seeded by what you're watching (the newest Continue
-/// watching title), or today's top trending title when that's empty. The title is a picker.
 class _BecauseRow extends StatefulWidget {
   const _BecauseRow({required this.hero, required this.feed, required this.posterWidth});
   final Future<List<Media>> hero;
@@ -400,41 +264,40 @@ class _BecauseRow extends StatefulWidget {
 }
 
 class _BecauseRowState extends State<_BecauseRow> {
-  String? _pickedKey; // chosen in the menu; otherwise the default seed
+  String? _pickedKey;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<List<WatchEntry>>(
-    valueListenable: WatchProgress.entries,
-    builder: (context, entries, _) => FutureBuilder<List<Media>>(
-      future: widget.hero,
-      builder: (context, snap) {
-        final watching = [for (final e in entries) if (e.inContinue && !e.media.anime) e.media];
-        final keys = {for (final m in watching) m.key};
-        final trending = [for (final m in snap.data ?? const <Media>[]) if (!keys.contains(m.key)) m].take(8).toList();
-        final all = [...watching, ...trending];
-        if (all.isEmpty) return const SizedBox.shrink();
-        final seed = all.where((m) => m.key == _pickedKey).firstOrNull ?? all.first;
-        final w = widget.posterWidth;
-        return Shelf<Media>(
-          key: ValueKey('because/${seed.key}'),
-          title: 'Se ti è piaciuto ${seed.title}',
-          titleWidget: _SeedPicker(
-            seed: seed,
-            watching: watching,
-            trending: trending,
-            onPick: (m) => setState(() => _pickedKey = m.key),
-          ),
-          load: () => widget.feed.because(seed),
-          itemWidth: w,
-          itemHeight: w * 1.5,
-          itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'home/because/${seed.key}/${m.key}'),
-        );
-      },
-    ),
-  );
+        valueListenable: WatchProgress.entries,
+        builder: (context, entries, _) => FutureBuilder<List<Media>>(
+          future: widget.hero,
+          builder: (context, snap) {
+            final watching = [for (final e in entries) if (e.inContinue && !e.media.anime) e.media];
+            final keys = {for (final m in watching) m.key};
+            final trending = [for (final m in snap.data ?? const <Media>[]) if (!keys.contains(m.key)) m].take(8).toList();
+            final all = [...watching, ...trending];
+            if (all.isEmpty) return const SizedBox.shrink();
+            final seed = all.where((m) => m.key == _pickedKey).firstOrNull ?? all.first;
+            final w = widget.posterWidth;
+            return Shelf<Media>(
+              key: ValueKey('because/${seed.key}'),
+              title: 'Se ti è piaciuto ${seed.title}',
+              titleWidget: _SeedPicker(
+                seed: seed,
+                watching: watching,
+                trending: trending,
+                onPick: (m) => setState(() => _pickedKey = m.key),
+              ),
+              load: () => widget.feed.because(seed),
+              itemWidth: w,
+              itemHeight: w * 1.5,
+              itemBuilder: (_, m, _) => PosterCard(media: m, heroTag: 'home/because/${seed.key}/${m.key}'),
+            );
+          },
+        ),
+      );
 }
 
-/// "If you like [Title ▾]": the title opens a menu of what you're watching and what's trending.
 class _SeedPicker extends StatelessWidget {
   const _SeedPicker({required this.seed, required this.watching, required this.trending, required this.onPick});
   final Media seed;
@@ -504,9 +367,9 @@ class _MenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-    child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
-  );
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: VyseColors.textFaint)),
+      );
 }
 
 class _SeedItem extends StatelessWidget {
@@ -517,44 +380,43 @@ class _SeedItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MenuItemButton(
-    onPressed: onTap,
-    style: ButtonStyle(
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
-      overlayColor: WidgetStatePropertyAll(VyseColors.ink.withValues(alpha: .06)),
-      minimumSize: const WidgetStatePropertyAll(Size(260, 0)),
-    ),
-    child: Row(children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(5),
-        child: SizedBox(
-          width: 30,
-          height: 45,
-          child: media.poster() == null
-              ? ColoredBox(color: VyseColors.surface)
-              : CachedNetworkImage(imageUrl: media.poster()!, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: VyseColors.surface)),
+        onPressed: onTap,
+        style: ButtonStyle(
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
+          overlayColor: WidgetStatePropertyAll(VyseColors.ink.withValues(alpha: .06)),
+          minimumSize: const WidgetStatePropertyAll(Size(260, 0)),
         ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(
-            media.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? VyseColors.strong : const Color(0xFFD5D7E2)),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: SizedBox(
+              width: 30,
+              height: 45,
+              child: media.poster() == null
+                  ? ColoredBox(color: VyseColors.surface)
+                  : CachedNetworkImage(imageUrl: media.poster()!, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: VyseColors.surface)),
+            ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
-            style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                media.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? VyseColors.strong : const Color(0xFFD5D7E2)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [media.kind, media.year ?? ''].where((s) => s.isNotEmpty).join('  ·  '),
+                style: TextStyle(fontSize: 11, color: VyseColors.textFaint),
+              ),
+            ]),
           ),
+          if (selected) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
+          ],
         ]),
-      ),
-      if (selected) ...[
-        const SizedBox(width: 8),
-        Icon(Icons.check_rounded, size: 18, color: VyseColors.accent),
-      ],
-    ]),
-  );
+      );
 }
-

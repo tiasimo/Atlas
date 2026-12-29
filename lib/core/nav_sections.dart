@@ -2,55 +2,78 @@ import 'package:flutter/material.dart';
 
 import '../data/app_settings.dart';
 
-/// One section of the navbar: the rail on a desktop or tablet, the bottom bar on a phone.
+/// One primary pillar of the Atlas Concept C navigation capsule / floating bottom dock.
 class NavItem {
   const NavItem(this.id, this.label, this.icon, this.activeIcon, {this.glyph});
 
-  /// What the saved order and the hidden list know a section by. The label and the place in
-  /// [navItems] can change between versions; this never does, and is never reused.
+  /// Stable id used by saved order and hidden lists.
   final String id;
   final String label;
   final IconData icon;
   final IconData activeIcon;
 
-  /// Text glyph used instead of an icon (Anime gets ヴ, the V in Vyse).
+  /// Kept for backward compatibility; Atlas uses clean native icons throughout.
   final String? glyph;
 }
 
-/// Every section, in the default order.
+/// The 5 Concept C pillars in their default order.
 const navItems = [
   NavItem('home', 'Home', Icons.home_outlined, Icons.home_rounded),
-  NavItem('discover', 'Scopri', Icons.explore_outlined, Icons.explore_rounded),
-  NavItem('search', 'Cerca', Icons.search_rounded, Icons.search_rounded),
-  NavItem('movies', 'Film', Icons.movie_creation_outlined, Icons.movie_creation_rounded),
-  NavItem('tv', 'Serie TV', Icons.tv_outlined, Icons.tv_rounded),
-  NavItem('anime', 'Anime', Icons.circle, Icons.circle, glyph: 'ヴ'),
-  NavItem('top', 'Più votati', Icons.star_border_rounded, Icons.star_rounded),
-  NavItem('list', 'La mia lista', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
-  NavItem('downloads', 'Download', Icons.download_outlined, Icons.download_rounded),
-  NavItem('history', 'Cronologia', Icons.history_rounded, Icons.history_rounded),
-  NavItem('servers', 'Server', Icons.dns_outlined, Icons.dns_rounded),
-  NavItem('manga', 'Manga', Icons.menu_book_outlined, Icons.menu_book_rounded),
-  NavItem('comics', 'Fumetti', Icons.auto_stories_outlined, Icons.auto_stories_rounded),
-  NavItem('music', 'Musica', Icons.music_note_outlined, Icons.music_note_rounded),
-  NavItem('audiobooks', 'Audiolibri', Icons.headphones_outlined, Icons.headphones_rounded),
-  NavItem('live', 'TV in diretta', Icons.live_tv_outlined, Icons.live_tv_rounded),
+  NavItem('watch', 'Guarda', Icons.play_circle_outline_rounded, Icons.play_circle_rounded),
+  NavItem('read', 'Leggi', Icons.auto_stories_outlined, Icons.auto_stories_rounded),
+  NavItem('listen', 'Ascolta', Icons.music_note_outlined, Icons.music_note_rounded),
+  NavItem('library', 'Libreria', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
 ];
 
 NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);
 
-/// Settings → Appearance → Navigation: your order for the navbar, and the sections you hid.
-/// Saved as ids, so a section keeps its place and its switch when a later version adds, removes
-/// or renames others.
+/// Sub-sections inside the hubs that the user can toggle on or off in Profile → Aspetto → Navigazione.
+enum SubModule {
+  anime('anime', 'Anime', 'Sotto-sezione Anime (AniList) dentro Guarda', Icons.animation_rounded),
+  live('live', 'TV Live', 'Partite e canali IPTV dentro Guarda e fascia rapida in Home', Icons.live_tv_rounded),
+  manga('manga', 'Manga', 'Mondo Manga (MangaWorld / MangaDex) dentro Leggi', Icons.menu_book_rounded),
+  comics('comics', 'Fumetti', 'Mondo Fumetti (ReadComicsOnline / ComicHub) dentro Leggi', Icons.auto_stories_rounded),
+  audiobooks('audiobooks', 'Audiolibri', 'Sotto-sezione Audiolibri dentro Ascolta', Icons.headphones_rounded),
+  downloads('downloads', 'Download', 'Sotto-sezione Download offline dentro Libreria', Icons.download_rounded),
+  servers('servers', 'Server', 'Server personali (Plex, Jellyfin, Emby) dentro Libreria', Icons.dns_rounded);
+
+  const SubModule(this.id, this.label, this.subtitle, this.icon);
+  final String id;
+  final String label;
+  final String subtitle;
+  final IconData icon;
+}
+
+/// Visibility state of optional sub-modules (saved in [AppSettings.modulesOff]).
+abstract final class ModuleLayout {
+  static final Listenable changes = AppSettings.modulesOff;
+
+  static Set<String> _off() => {for (final s in AppSettings.modulesOff.value.split(',')) if (s.trim().isNotEmpty) s.trim()};
+
+  static bool isOn(SubModule m) => !_off().contains(m.id);
+
+  static void setOn(SubModule m, bool on) {
+    final off = _off();
+    if (on) {
+      off.remove(m.id);
+    } else {
+      off.add(m.id);
+    }
+    AppSettings.modulesOff.set(off.join(','));
+  }
+
+  static void reset() => AppSettings.modulesOff.set('');
+}
+
+/// Settings → Aspetto → Navigazione: pillar order and hidden pillars, plus live adaptation
+/// when sub-modules (like Manga + Fumetti) are switched off.
 abstract final class NavLayout {
-  /// Fires when the order or a switch changes, here or from another device through the account.
-  static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff]);
+  /// Fires when pillar order, hidden pillars, or sub-modules change.
+  static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff, AppSettings.modulesOff]);
 
   static List<String> _ids(String raw) => [for (final s in raw.split(',')) if (s.trim().isNotEmpty) s.trim()];
 
-  /// Every section in your order, hidden ones included. Ids this version doesn't have are left
-  /// out; a section the saved order doesn't know yet (added by an update) goes right after the
-  /// one it follows by default.
+  /// Every primary pillar in the user's saved order, hidden ones included.
   static List<NavItem> get all {
     final byId = {for (final s in navItems) s.id: s};
     final out = <NavItem>[];
@@ -73,11 +96,25 @@ abstract final class NavLayout {
     return out;
   }
 
-  /// What the navbar shows, in order. Never empty: if the saved value hides everything this
-  /// version has, the first section shows anyway.
+  /// Dynamic label for a pillar (e.g. "Leggi" becomes "Manga" if Fumetti is disabled).
+  static String labelOf(NavItem item) {
+    if (item.id == 'read') {
+      final m = ModuleLayout.isOn(SubModule.manga);
+      final c = ModuleLayout.isOn(SubModule.comics);
+      if (m && !c) return 'Manga';
+      if (!m && c) return 'Fumetti';
+    }
+    return item.label;
+  }
+
+  /// Visible pillars in order. Never empty.
   static List<NavItem> get visible {
     final list = all, off = _ids(AppSettings.navOff.value).toSet();
-    final on = [for (final s in list) if (!off.contains(s.id)) s];
+    final hasRead = ModuleLayout.isOn(SubModule.manga) || ModuleLayout.isOn(SubModule.comics);
+    final on = [
+      for (final s in list)
+        if (!off.contains(s.id) && (s.id != 'read' || hasRead)) s,
+    ];
     return on.isEmpty ? [list.first] : on;
   }
 
@@ -88,22 +125,25 @@ abstract final class NavLayout {
     AppSettings.navOrder.set(ids == [for (final s in navItems) s.id].join(',') ? '' : ids);
   }
 
-  /// Shows or hides [s]. The last one showing stays: a navbar with nothing in it leads nowhere.
+  /// Shows or hides [s]. At least one pillar always stays visible.
   static void setOn(NavItem s, bool on) {
     final shown = visible;
     if (on == shown.contains(s)) return;
     if (!on && shown.length == 1) return;
-    // ids from a newer version stay in the list, so they're still hidden there
     final off = _ids(AppSettings.navOff.value)..remove(s.id);
     if (!on) off.add(s.id);
     AppSettings.navOff.set(off.join(','));
+    if (on && s.id == 'read' && !ModuleLayout.isOn(SubModule.manga) && !ModuleLayout.isOn(SubModule.comics)) {
+      ModuleLayout.setOn(SubModule.manga, true);
+    }
   }
 
-  static bool get isDefault => AppSettings.navOrder.value.isEmpty && AppSettings.navOff.value.isEmpty;
+  static bool get isDefault => AppSettings.navOrder.value.isEmpty && AppSettings.navOff.value.isEmpty && AppSettings.modulesOff.value.isEmpty;
 
-  /// The default order, everything showing.
+  /// Restores the default 5 pillars and all sub-modules.
   static void reset() {
     AppSettings.navOrder.set('');
     AppSettings.navOff.set('');
+    ModuleLayout.reset();
   }
 }

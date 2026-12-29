@@ -31,11 +31,11 @@ enum FormFactor { phone, tablet, desktop }
 final hideBottomBar = ValueNotifier<int>(0);
 
 /// A page showing something over the whole window (a room's watch party in full screen): the
-/// shell's rail, bars and glow step aside while it's above zero.
+/// shell's bars and glow step aside while it's above zero.
 final fullWindow = ValueNotifier<int>(0);
 
-/// A part of the window that lays out its own pages (the music frame, beside its sidebar):
-/// pages inside start [inset] from its left edge, with no window chrome above them.
+/// A part of the window that lays out its own pages (embedded hubs or the music frame):
+/// pages inside start [inset] from its left edge, with no extra top bar clearance above them.
 class LayoutFrame extends InheritedWidget {
   const LayoutFrame({super.key, required this.inset, required super.child});
   final double inset;
@@ -47,8 +47,10 @@ class LayoutFrame extends InheritedWidget {
 }
 
 class Layout {
-  static const railCollapsed = 72.0;
-  static const railExpanded = 280.0;
+  /// Atlas Concept C: navigation moved to the floating top capsule (desktop/tablet) and adaptive
+  /// bottom capsule (phone), so there is no collapsed left rail taking horizontal space.
+  static const railCollapsed = 0.0;
+  static const railExpanded = 260.0;
 
   static FormFactor of(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
@@ -59,17 +61,18 @@ class Layout {
 
   static bool isPhone(BuildContext context) => of(context) == FormFactor.phone;
 
-  /// Left edge of page content, clearing the floating rail.
+  /// Horizontal page inset: generous breathing room without a left sidebar.
   static double inset(BuildContext context) => LayoutFrame.of(context)?.inset ?? switch (of(context)) {
         FormFactor.phone => 16,
-        FormFactor.tablet => railCollapsed + 24,
-        FormFactor.desktop => railCollapsed + 38,
+        FormFactor.tablet => 28,
+        FormFactor.desktop => 44,
       };
 
-  /// Space eaten at the top by window chrome or the status bar.
-  static double topChrome(BuildContext context) => LayoutFrame.of(context) != null ? 0 : windowChrome(context);
+  /// Height reserved at the top for the floating Atlas Concept C top bar.
+  static double topChrome(BuildContext context) =>
+      LayoutFrame.of(context) != null ? 0 : windowChrome(context) + (isPhone(context) ? 58 : 74);
 
-  /// Window chrome / status bar only (same as [topChrome] now that the nav lives in the rail).
+  /// Native window bar or mobile status bar height.
   static double windowChrome(BuildContext context) {
     if (hasCustomWindowButtons) return 36;
     if (isMacNative) return MacFullScreenScope.of(context) ? 0 : 28;

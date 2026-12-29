@@ -57,6 +57,8 @@ class AppSettings {
   /// comma-separated. Read and written through NavLayout (core/nav_sections.dart).
   static final navOrder = Setting<String>('look.navOrder', '');
   static final navOff = Setting<String>('look.navOff', '');
+  /// Atlas Concept C: disabled sub-modules (anime, live, manga, comics, audiobooks, downloads, servers).
+  static final modulesOff = Setting<String>('look.modulesOff', '');
 
   // My List page
   static final myListGrid = Setting<bool>('list.grid', true);
@@ -177,7 +179,7 @@ class AppSettings {
   static final updateSkipped = Setting<String>('device.update.skipped', '');
 
   static List<Setting<Object?>> get _all => [
-        displayName, avatarUrl, avatarLabel, themeId, navOrder, navOff,
+        displayName, avatarUrl, avatarLabel, themeId, navOrder, navOff, modulesOff,
         addons, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, autoSubtitles, seekSeconds, p2pStreaming, sourceOrder, sourcesOff, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, subtitleSize, subtitleColor,
