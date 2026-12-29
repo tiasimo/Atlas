@@ -15,11 +15,15 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- The updater: Android's installer is asked to install the new version (the person confirms) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Android TV support: allow installation on TV devices without a touchscreen -->
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <application
         android:label="Atlas"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:usesCleartextTraffic="true"
+        android:banner="@mipmap/ic_launcher"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -42,6 +46,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
         </activity>
         <!-- Party voice in the background (flutter_foreground_task; the name must stay as is) -->

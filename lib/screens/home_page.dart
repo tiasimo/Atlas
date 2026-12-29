@@ -7,6 +7,7 @@ import '../core/layout.dart';
 import '../core/nav.dart';
 import '../core/nav_sections.dart';
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 import '../data/tmdb.dart';
 import '../data/watch_progress.dart';
 import '../widgets/common.dart';
@@ -49,21 +50,26 @@ class _HomePageState extends State<HomePage> {
     final right = phone ? 16.0 : 44.0;
     final top = Layout.topChrome(context) + (phone ? 12 : 22);
 
-    final posterW = switch (ff) {
-      FormFactor.phone => 108.0,
-      FormFactor.tablet => 128.0,
-      FormFactor.desktop => (w * .106).clamp(140.0, 200.0),
-    };
-    final landW = switch (ff) {
-      FormFactor.phone => 230.0,
-      FormFactor.tablet => 250.0,
-      FormFactor.desktop => (w * .2).clamp(250.0, 380.0),
-    };
-    final topW = switch (ff) {
-      FormFactor.phone => 200.0,
-      FormFactor.tablet => 210.0,
-      FormFactor.desktop => (w * .14).clamp(200.0, 270.0),
-    };
+    final scale = Layout.densityScale();
+    final posterW = (switch (ff) {
+          FormFactor.phone => 108.0,
+          FormFactor.tablet => 128.0,
+          FormFactor.desktop => (w * .106).clamp(140.0, 200.0),
+        }) *
+        scale;
+    final landW = (switch (ff) {
+          FormFactor.phone => 230.0,
+          FormFactor.tablet => 250.0,
+          FormFactor.desktop => (w * .2).clamp(250.0, 380.0),
+        }) *
+        scale;
+    final topW = (switch (ff) {
+          FormFactor.phone => 200.0,
+          FormFactor.tablet => 210.0,
+          FormFactor.desktop => (w * .14).clamp(200.0, 270.0),
+        }) *
+        scale;
+    final heroStyle = AppSettings.homeHeroStyle.value;
 
     Widget posters(String title, Future<List<Media>> Function() load) => Shelf<Media>(
           title: title,
@@ -98,59 +104,65 @@ class _HomePageState extends State<HomePage> {
             controller: _scroll,
             padding: EdgeInsets.only(bottom: phone ? 110 + MediaQuery.paddingOf(context).bottom : 48),
             children: [
-              // Concept C 3D Deck Hero (replaces the giant 90%-screen banner so Continue Watching is visible immediately!)
-              Padding(
-                padding: EdgeInsets.fromLTRB(inset, top, right, phone ? 20 : 28),
-                child: FutureBuilder<List<Media>>(
-                  future: _hero,
-                  builder: (context, snap) {
-                    if (snap.hasError) {
-                      return _HeroError(onRetry: () => setState(() => _hero = _feed.hero()));
-                    }
-                    final items = (snap.data ?? const <Media>[]).where((m) => m.poster('w500') != null).take(8).toList();
-                    if (items.isEmpty) {
-                      return SizedBox(
-                        height: phone ? 420 : 340,
-                        child: Shimmer(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(24),
-                            child: ColoredBox(color: VyseColors.surface, child: const SizedBox.expand()),
+              // Concept C Home Hero — adapts to user preference: 'deck3d' | 'compact' | 'cinema'
+              if (heroStyle != 'compact')
+                Padding(
+                  padding: EdgeInsets.fromLTRB(inset, top, right, phone ? 20 : 28),
+                  child: FutureBuilder<List<Media>>(
+                    future: _hero,
+                    builder: (context, snap) {
+                      if (snap.hasError) {
+                        return _HeroError(onRetry: () => setState(() => _hero = _feed.hero()));
+                      }
+                      final items = (snap.data ?? const <Media>[]).where((m) => m.poster('w500') != null).take(8).toList();
+                      if (items.isEmpty) {
+                        return SizedBox(
+                          height: phone ? 420 : 340,
+                          child: Shimmer(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(VyseColors.cardRadius(24)),
+                              child: ColoredBox(color: VyseColors.surface, child: const SizedBox.expand()),
+                            ),
                           ),
-                        ),
+                        );
+                      }
+                      if (heroStyle == 'cinema') {
+                        return _CinemaSpotlight(media: items.first);
+                      }
+                      return DeckHero(
+                        tint: _tint,
+                        slides: [
+                          for (final (i, m) in items.indexed)
+                            DeckSlide(
+                              key: 'home/hero/${m.key}',
+                              image: m.poster('w500'),
+                              label: 'In primo piano  ·  #${i + 1}',
+                              title: m.title,
+                              meta: [
+                                if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}',
+                                m.kind,
+                                if (m.year != null && m.year!.isNotEmpty) m.year!,
+                              ].join('  ·  '),
+                              overview: m.overview,
+                              action: 'Guarda ora',
+                              actionIcon: Icons.play_arrow_rounded,
+                              onOpen: () => openPlayer(context, m, episode: m.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
+                              secondaryAction: 'Dettagli',
+                              secondaryIcon: Icons.info_outline_rounded,
+                              onSecondary: () => openDetails(context, m),
+                            ),
+                        ],
                       );
-                    }
-                    return DeckHero(
-                      tint: _tint,
-                      slides: [
-                        for (final (i, m) in items.indexed)
-                          DeckSlide(
-                            key: 'home/hero/${m.key}',
-                            image: m.poster('w500'),
-                            label: 'In primo piano  ·  #${i + 1}',
-                            title: m.title,
-                            meta: [
-                              if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}',
-                              m.kind,
-                              if (m.year != null && m.year!.isNotEmpty) m.year!,
-                            ].join('  ·  '),
-                            overview: m.overview,
-                            action: 'Guarda ora',
-                            actionIcon: Icons.play_arrow_rounded,
-                            onOpen: () => openPlayer(context, m, episode: m.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
-                            secondaryAction: 'Dettagli',
-                            secondaryIcon: Icons.info_outline_rounded,
-                            onSecondary: () => openDetails(context, m),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              // Subtle Live TV shortcut bar — disappears automatically when TV Live is turned OFF in Settings
+                    },
+                  ),
+                )
+              else
+                SizedBox(height: top),
+              // Subtle Live TV shortcut bar — hidden on Android TV or when TV Live is OFF
               ListenableBuilder(
                 listenable: ModuleLayout.changes,
                 builder: (context, _) {
-                  if (!ModuleLayout.isOn(SubModule.live)) return const SizedBox.shrink();
+                  if (isTvDevice || !ModuleLayout.isOn(SubModule.live)) return const SizedBox.shrink();
                   return Padding(
                     padding: EdgeInsets.fromLTRB(inset, 0, right, 18),
                     child: Pressable(
@@ -178,33 +190,103 @@ class _HomePageState extends State<HomePage> {
                   );
                 },
               ),
-              const ContinueWatchingRow(),
-              landscape('Di tendenza ora', _feed.hero),
-              _BecauseRow(hero: _hero, feed: _feed, posterWidth: posterW),
-              top10("I 10 film più visti oggi", _feed.topMoviesToday),
-              posters('Le serie che guardano tutti', _feed.popularTv),
-              Shelf<WatchProvider>(
-                title: 'Servizi di streaming',
-                load: _feed.providers,
-                itemWidth: phone ? 120 : 172,
-                itemHeight: phone ? 92 : 118,
-                maxItems: 40,
-                itemBuilder: (_, p, _) => PlatformTile(provider: p),
-              ),
-              landscape('Ora al cinema', _feed.nowPlaying),
-              ListenableBuilder(
-                listenable: ModuleLayout.changes,
-                builder: (_, _) => ModuleLayout.isOn(SubModule.anime) ? posters('Anime consigliati', _feed.anime) : const SizedBox.shrink(),
-              ),
-              top10("Le 10 serie più viste oggi", _feed.topTvToday),
-              const GenreGrid(),
-              posters('I grandi di sempre', _feed.topRated),
-              landscape('In arrivo', _feed.upcoming),
+              if (HomeRowLayout.isOn(HomeRowKind.continueWatching)) const ContinueWatchingRow(),
+              if (HomeRowLayout.isOn(HomeRowKind.trending)) landscape('Di tendenza ora', _feed.hero),
+              if (HomeRowLayout.isOn(HomeRowKind.because)) _BecauseRow(hero: _hero, feed: _feed, posterWidth: posterW),
+              if (HomeRowLayout.isOn(HomeRowKind.topMovies)) top10("I 10 film più visti oggi", _feed.topMoviesToday),
+              if (HomeRowLayout.isOn(HomeRowKind.popularTv)) posters('Le serie che guardano tutti', _feed.popularTv),
+              if (HomeRowLayout.isOn(HomeRowKind.providers))
+                Shelf<WatchProvider>(
+                  title: 'Servizi di streaming',
+                  load: _feed.providers,
+                  itemWidth: phone ? 120 : 172,
+                  itemHeight: phone ? 92 : 118,
+                  maxItems: 40,
+                  itemBuilder: (_, p, _) => PlatformTile(provider: p),
+                ),
+              if (HomeRowLayout.isOn(HomeRowKind.nowPlaying)) landscape('Ora al cinema', _feed.nowPlaying),
+              if (HomeRowLayout.isOn(HomeRowKind.anime))
+                ListenableBuilder(
+                  listenable: ModuleLayout.changes,
+                  builder: (_, _) => ModuleLayout.isOn(SubModule.anime) ? posters('Anime consigliati', _feed.anime) : const SizedBox.shrink(),
+                ),
+              if (HomeRowLayout.isOn(HomeRowKind.topTv)) top10("Le 10 serie più viste oggi", _feed.topTvToday),
+              if (HomeRowLayout.isOn(HomeRowKind.genres)) const GenreGrid(),
+              if (HomeRowLayout.isOn(HomeRowKind.topRated)) posters('I grandi di sempre', _feed.topRated),
+              if (HomeRowLayout.isOn(HomeRowKind.upcoming)) landscape('In arrivo', _feed.upcoming),
               const _Footer(),
             ],
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// Alternative 16:9 Cinema Spotlight hero when Settings → Aspetto → Stile cima Home = Banner 16:9.
+class _CinemaSpotlight extends StatelessWidget {
+  const _CinemaSpotlight({required this.media});
+  final Media media;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = Layout.isPhone(context);
+    final r = VyseColors.cardRadius(24);
+    final artUrl = media.backdrop('w1280') ?? media.poster('w500');
+    return Pressable(
+      onTap: () => openDetails(context, media),
+      builder: (context, hovered, _) => ClipRRect(
+        borderRadius: BorderRadius.circular(r),
+        child: Container(
+          height: phone ? 235 : 320,
+          decoration: BoxDecoration(
+            color: VyseColors.surface,
+            border: Border.all(color: hovered ? VyseColors.accent : VyseColors.stroke),
+            borderRadius: BorderRadius.circular(r),
+          ),
+          child: Stack(fit: StackFit.expand, children: [
+            if (artUrl != null)
+              CachedNetworkImage(imageUrl: artUrl, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox.shrink()),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Color(0xE8000000), Color(0x55000000), Color(0x12000000)],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: 22,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(
+                  [media.kind.toUpperCase(), if (media.year != null) media.year!, if (media.rating > 0) '★ ${media.rating.toStringAsFixed(1)}'].join('  ·  '),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xDDFFFFFF), letterSpacing: 1),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  media.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: phone ? 26 : 36, fontWeight: FontWeight.w900, letterSpacing: -1, height: 1.05, color: Colors.white),
+                ),
+                const SizedBox(height: 14),
+                Wrap(spacing: 10, children: [
+                  PillButton(
+                    label: 'Guarda ora',
+                    icon: Icons.play_arrow_rounded,
+                    primary: true,
+                    onTap: () => openPlayer(context, media, episode: media.isTv ? const PlayerEpisode(season: 1, number: 1) : null),
+                  ),
+                  PillButton(label: 'Dettagli', icon: Icons.info_outline_rounded, onTap: () => openDetails(context, media)),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

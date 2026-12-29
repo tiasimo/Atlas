@@ -3,16 +3,20 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../core/layout.dart' show isTvDevice;
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 
-/// Hover + press state for any tappable surface, with a pointer cursor.
+/// Hover + press + Android TV D-Pad Focus state for any tappable surface.
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.builder, this.onTap, this.tooltip});
+  const Pressable({super.key, required this.builder, this.onTap, this.onLongPress, this.tooltip});
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final String? tooltip;
 
   @override
@@ -22,23 +26,56 @@ class Pressable extends StatefulWidget {
 class _PressableState extends State<Pressable> {
   bool _hovered = false;
   bool _pressed = false;
+  bool _focused = false;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (widget.onTap == null || e is! KeyDownEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA ||
+        k == LogicalKeyboardKey.space) {
+      widget.onTap!();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
-    Widget child = MouseRegion(
-      cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: widget.builder(context, _hovered, _pressed),
+    final active = _hovered || _focused;
+    Widget child = Focus(
+      canRequestFocus: widget.onTap != null || widget.onLongPress != null,
+      onFocusChange: (f) {
+        if (f == _focused) return;
+        setState(() => _focused = f);
+        if (f && isTvDevice && mounted) {
+          Scrollable.ensureVisible(
+            context,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
+      },
+      onKeyEvent: _onKey,
+      child: MouseRegion(
+        cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          child: widget.builder(context, active, _pressed),
+        ),
       ),
     );
     if (widget.tooltip != null) child = Tooltip(message: widget.tooltip!, child: child);
@@ -215,14 +252,15 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(radius);
-    final light = lightEffects || solid;
+    final effRadius = radius > 100 ? (VyseColors.sharpCorners ? 10.0 : radius) : VyseColors.cardRadius(radius);
+    final r = BorderRadius.circular(effRadius);
+    final light = lightEffects || solid || AppSettings.surfaceStyle.value == 'solid';
     final panel = Container(
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: r,
         // without the blur behind it, a denser tint keeps text just as readable
-        color: VyseColors.surface.withValues(alpha: light ? (opacity + .35).clamp(0, .96) : opacity),
+        color: VyseColors.surface.withValues(alpha: light ? (opacity + .40).clamp(0, .96) : opacity),
         border: Border.all(color: borderColor),
       ),
       child: child,

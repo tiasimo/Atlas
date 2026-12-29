@@ -998,51 +998,189 @@ class _AppearanceTab extends StatelessWidget {
   const _AppearanceTab();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      // Lorewatch: day, night or as the system is set
-      _Section(
-        title: 'Modalità',
-        subtitle: 'Giorno, notte, o come è impostato il dispositivo.',
-        children: [
-          _Row(
-            title: 'Aspetto dell\'app',
-            below: _Segmented<String>(
-              setting: AppSettings.themeMode,
-              options: const ['system', 'light', 'dark'],
-              label: (v) => switch (v) { 'system' => 'Sistema', 'light' => 'Giorno', _ => 'Notte' },
+  Widget build(BuildContext context) {
+    final accent = accentOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1-tap Presets across all platforms
+        _Section(
+          title: 'Preset rapidi',
+          subtitle: 'Cambia l\'intera estetica di Atlas in un tocco (salvato per questo dispositivo).',
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _SmallButton(label: 'Atlas Cinema', icon: Icons.auto_awesome_rounded, onTap: () => AppSettings.applyLookPreset('cinema')),
+                  _SmallButton(label: 'OLED Assoluto', icon: Icons.dark_mode_rounded, onTap: () => AppSettings.applyLookPreset('oled')),
+                  _SmallButton(label: 'Salotto Rapido', icon: Icons.tv_rounded, onTap: () => AppSettings.applyLookPreset('salotto')),
+                  _SmallButton(label: 'Giorno Pulito', icon: Icons.light_mode_rounded, onTap: () => AppSettings.applyLookPreset('giorno')),
+                ],
+              ),
+            ),
+          ],
+        ),
+        _Section(
+          title: 'Modalità e superficie',
+          subtitle: 'Giorno, notte, Nero OLED assoluto, vetro traslucido e geometria degli angoli.',
+          children: [
+            _Row(
+              title: 'Modalità',
+              below: _Segmented<String>(
+                setting: AppSettings.themeMode,
+                options: const ['system', 'light', 'dark'],
+                label: (v) => switch (v) { 'system' => 'Sistema', 'light' => 'Giorno', _ => 'Notte' },
+              ),
+            ),
+            _Row(
+              title: 'Sfondo notturno',
+              subtitle: 'Nero Puro OLED (#000000) è ideale per TV OLED e schermi AMOLED',
+              below: _Segmented<String>(
+                setting: AppSettings.canvasStyle,
+                options: const ['night', 'oled', 'graphite'],
+                label: (v) => switch (v) { 'oled' => 'OLED #000', 'graphite' => 'Grafite', _ => 'Blu Notte' },
+              ),
+            ),
+            _Row(
+              title: 'Intensità bokeh copertina',
+              below: _Segmented<String>(
+                setting: AppSettings.bokehIntensity,
+                options: const ['off', 'soft', 'cinema', 'vivid'],
+                label: (v) => switch (v) { 'off' => 'Spento', 'soft' => 'Sottile', 'vivid' => 'Intenso', _ => 'Cinema' },
+              ),
+            ),
+            _Row(
+              title: 'Stile superfici',
+              below: _Segmented<String>(
+                setting: AppSettings.surfaceStyle,
+                options: const ['liquid', 'solid'],
+                label: (v) => v == 'solid' ? 'Solido minimale' : 'Vetro traslucido',
+              ),
+            ),
+            _Row(
+              title: 'Angoli e locandine',
+              below: _Segmented<String>(
+                setting: AppSettings.cornerStyle,
+                options: const ['round', 'sharp'],
+                label: (v) => v == 'sharp' ? 'Netti (Cinema)' : 'Morbidi',
+              ),
+            ),
+          ],
+        ),
+        _Section(
+          title: 'Home, poster e Android TV',
+          subtitle: 'Personalizza l\'impatto della Home, la densità delle locandine e la modalità salotto.',
+          children: [
+            _Row(
+              title: 'Stile cima Home',
+              below: _Segmented<String>(
+                setting: AppSettings.homeHeroStyle,
+                options: const ['deck3d', 'compact', 'cinema'],
+                label: (v) => switch (v) { 'compact' => 'Compatta (zero banner)', 'cinema' => 'Banner 16:9', _ => '3D Deck' },
+              ),
+            ),
+            _Row(
+              title: 'Dimensione poster',
+              below: _Segmented<String>(
+                setting: AppSettings.posterDensity,
+                options: const ['compact', 'normal', 'large'],
+                label: (v) => switch (v) { 'compact' => 'Compatta', 'large' => 'Grande TV', _ => 'Normale' },
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.deckTilt3d,
+              builder: (_, v, _) => _Row(
+                title: 'Inclinazione 3D del Deck',
+                subtitle: 'Spegni per carte piatte o massima leggerezza su TV box',
+                trailing: _Switch(value: v, color: accent, thumb: onAccentOf(context), onChanged: AppSettings.deckTilt3d.set),
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.showPosterBadges,
+              builder: (_, v, _) => _Row(
+                title: 'Mostra badge e voti sui poster',
+                subtitle: 'Spegni per una Modalità Pura con sole locandine pulite',
+                trailing: _Switch(value: v, color: accent, thumb: onAccentOf(context), onChanged: AppSettings.showPosterBadges.set),
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.showTvClock,
+              builder: (_, v, _) => _Row(
+                title: 'Orologio in alto a destra su Android TV',
+                subtitle: 'Mostra l\'orario discreto in modalità salotto',
+                trailing: _Switch(value: v, color: accent, thumb: onAccentOf(context), onChanged: AppSettings.showTvClock.set),
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.tvModePreview,
+              builder: (_, v, _) => _Row(
+                title: 'Modalità Android TV (solo Film, Serie TV e Anime)',
+                subtitle: 'Si attiva da sola su Android TV; puoi attivarla qui per provarla anche su tablet o PC',
+                trailing: _Switch(value: v, color: accent, thumb: onAccentOf(context), onChanged: AppSettings.tvModePreview.set),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 34),
+          child: ValueListenableBuilder(
+            valueListenable: AppSettings.themeId,
+            builder: (context, id, _) => LayoutBuilder(
+              builder: (context, c) {
+                const gap = 14.0;
+                final cols = c.maxWidth > 760 ? 3 : (c.maxWidth > 460 ? 2 : 1);
+                final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final t in appThemes)
+                      SizedBox(
+                        width: w,
+                        child: _ThemeCard(theme: t, selected: t.id == id, onTap: () => AppSettings.themeId.set(t.id)),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
+        ),
+        const _HomeRowsSection(),
+        const _Navigation(),
+      ],
+    );
+  }
+}
+
+class _HomeRowsSection extends StatelessWidget {
+  const _HomeRowsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = accentOf(context);
+    return ListenableBuilder(
+      listenable: HomeRowLayout.changes,
+      builder: (context, _) => _Section(
+        title: 'Righe visibili in Home',
+        subtitle: 'Scegli quali sezioni tenere nella tua Home.',
+        children: [
+          for (final k in HomeRowKind.values)
+            _Row(
+              title: k.label,
+              trailing: _Switch(
+                value: HomeRowLayout.isOn(k),
+                color: accent,
+                thumb: onAccentOf(context),
+                onChanged: (v) => HomeRowLayout.setOn(k, v),
+              ),
+            ),
         ],
       ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 34),
-        child: ValueListenableBuilder(
-          valueListenable: AppSettings.themeId,
-          builder: (context, id, _) => LayoutBuilder(
-            builder: (context, c) {
-              const gap = 14.0;
-              final cols = c.maxWidth > 760 ? 3 : (c.maxWidth > 460 ? 2 : 1);
-              final w = (c.maxWidth - gap * (cols - 1)) / cols;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (final t in appThemes)
-                    SizedBox(
-                      width: w,
-                      child: _ThemeCard(theme: t, selected: t.id == id, onTap: () => AppSettings.themeId.set(t.id)),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-      const _Navigation(),
-    ],
-  );
+    );
+  }
 }
 
 /// Settings → Appearance: the navbar's sections in your order, each with a switch. Drag a row by

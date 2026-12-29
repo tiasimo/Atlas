@@ -26,6 +26,7 @@ const appThemes = [
   AppTheme('canopy', 'Chioma', 'Nebbia smeraldo', Color(0xFF10B981)),
   AppTheme('glacier', 'Ghiacciaio', 'Blu acciaio, brina ciano', Color(0xFF06B6D4)),
   AppTheme('violet', 'Viola', 'Crepuscolo viola', Color(0xFF8B5CF6)),
+  AppTheme('mono', 'Bianco Puro', 'Alto contrasto minimalista', Color(0xFFF5F7FF), hot: Color(0xFFD1D5DB), glow: false),
 ];
 
 /// A saved preference you can listen to.
@@ -59,6 +60,97 @@ class AppSettings {
   static final navOff = Setting<String>('look.navOff', '');
   /// Atlas Concept C: disabled sub-modules (anime, live, manga, comics, audiobooks, downloads, servers).
   static final modulesOff = Setting<String>('look.modulesOff', '');
+
+  // Atlas Cross-Platform Customization (per device so TV, Tablet, Phone & Desktop keep their ideal look)
+  /// Background surface in Night mode: 'night' (Atlas Blue), 'oled' (Pure #000), 'graphite' (#101116).
+  static final canvasStyle = Setting<String>('look.canvas', 'night');
+  /// Dynamic cover bokeh wash intensity: 'off', 'soft', 'cinema', 'vivid'.
+  static final bokehIntensity = Setting<String>('look.bokeh', 'cinema');
+  /// Panel surface treatment: 'liquid' (frosted glass) or 'solid' (crisp minimal).
+  static final surfaceStyle = Setting<String>('look.surface', 'liquid');
+  /// Corner geometry: 'round' (soft 20px) or 'sharp' (clean 6px cinema cut).
+  static final cornerStyle = Setting<String>('look.corners', 'round');
+  /// Top of Home layout: 'deck3d' (3D Deck Gallery), 'compact' (zero banner), 'cinema' (16:9 spotlight).
+  static final homeHeroStyle = Setting<String>('look.homeHero', 'deck3d');
+  /// Poster grid & shelf density: 'compact', 'normal', 'large'.
+  static final posterDensity = Setting<String>('look.density', 'normal');
+  /// 3D perspective tilt on DeckHero cards.
+  static final deckTilt3d = Setting<bool>('look.deckTilt3d', true);
+  /// Show rating / type / status badges over poster cards (turn OFF for Pure Poster mode).
+  static final showPosterBadges = Setting<bool>('look.posterBadges', true);
+  /// Show discreet living-room clock in top-right on Android TV.
+  static final showTvClock = Setting<bool>('look.tvClock', true);
+  /// Comma-separated Home rows hidden by the user.
+  static final homeRowsOff = Setting<String>('look.homeRowsOff', '');
+  /// Preview Android TV 10-foot UI on any device.
+  static final tvModePreview = Setting<bool>('look.tvPreview', false);
+
+  /// Fires whenever any look/customization preference changes, so the app repaints in place.
+  static final Listenable lookChanges = Listenable.merge([
+    canvasStyle,
+    bokehIntensity,
+    surfaceStyle,
+    cornerStyle,
+    homeHeroStyle,
+    posterDensity,
+    deckTilt3d,
+    showPosterBadges,
+    showTvClock,
+    homeRowsOff,
+    tvModePreview,
+  ]);
+
+  /// One-tap visual presets for quick customization across all devices.
+  static void applyLookPreset(String id) {
+    switch (id) {
+      case 'oled':
+        themeMode.set('dark');
+        canvasStyle.set('oled');
+        themeId.set('mono');
+        bokehIntensity.set('soft');
+        surfaceStyle.set('solid');
+        cornerStyle.set('sharp');
+        homeHeroStyle.set('deck3d');
+        posterDensity.set('normal');
+        showPosterBadges.set(false);
+        deckTilt3d.set(true);
+      case 'salotto':
+        themeMode.set('dark');
+        canvasStyle.set('night');
+        themeId.set('amber');
+        bokehIntensity.set('soft');
+        surfaceStyle.set('liquid');
+        cornerStyle.set('round');
+        homeHeroStyle.set('compact');
+        posterDensity.set('large');
+        showPosterBadges.set(true);
+        showTvClock.set(true);
+        deckTilt3d.set(false);
+      case 'giorno':
+        themeMode.set('light');
+        canvasStyle.set('night');
+        themeId.set('vyse');
+        bokehIntensity.set('soft');
+        surfaceStyle.set('liquid');
+        cornerStyle.set('round');
+        homeHeroStyle.set('deck3d');
+        posterDensity.set('normal');
+        showPosterBadges.set(true);
+        deckTilt3d.set(true);
+      default: // 'cinema' (Atlas Concept C default)
+        themeMode.set('dark');
+        canvasStyle.set('night');
+        themeId.set('vyse');
+        bokehIntensity.set('cinema');
+        surfaceStyle.set('liquid');
+        cornerStyle.set('round');
+        homeHeroStyle.set('deck3d');
+        posterDensity.set('normal');
+        showPosterBadges.set(true);
+        showTvClock.set(true);
+        deckTilt3d.set(true);
+    }
+  }
 
   // My List page
   static final myListGrid = Setting<bool>('list.grid', true);
@@ -180,6 +272,8 @@ class AppSettings {
 
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, themeId, navOrder, navOff, modulesOff,
+        canvasStyle, bokehIntensity, surfaceStyle, cornerStyle, homeHeroStyle, posterDensity,
+        deckTilt3d, showPosterBadges, showTvClock, homeRowsOff, tvModePreview,
         addons, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, autoSubtitles, seekSeconds, p2pStreaming, sourceOrder, sourcesOff, trackAniList, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory,
         subtitleLanguage, subtitleSize, subtitleColor,

@@ -114,6 +114,14 @@ class MainActivity : FlutterActivity() {
     flutterEngine.plugins.add(MpvAudio2PlayerPlugin())
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
 
+    // Atlas: report Android TV / Leanback device type to Flutter
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/device").setMethodCallHandler { call, result ->
+      when (call.method) {
+        "isTv" -> result.success(TvDetection.isTv(this))
+        else -> result.notImplemented()
+      }
+    }
+
     // VyseTV: the updater hands a downloaded, checked APK to Android's own installer
     // (lib/data/updater.dart). Android asks the person before anything is installed.
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/update").setMethodCallHandler { call, result ->

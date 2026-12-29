@@ -9,6 +9,8 @@ import '../core/layout.dart';
 import '../core/theme.dart';
 import '../data/anilist.dart';
 import '../data/app_settings.dart';
+import '../data/tmdb.dart';
+import '../widgets/batch_status_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/media_rows.dart';
 import '../widgets/page_scrollbar.dart';
@@ -44,6 +46,30 @@ class _AnimePageState extends State<AnimePage> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _tint = ValueNotifier<Color?>(null);
+  bool _selecting = false;
+  final _picked = <String, Media>{};
+
+  void _toggleSelectMode() => setState(() {
+        _selecting = !_selecting;
+        if (!_selecting) _picked.clear();
+      });
+
+  void _togglePick(Anime a) => setState(() {
+        final m = a.media;
+        if (_picked.remove(m.key) == null) _picked[m.key] = m;
+        if (_picked.isEmpty) _selecting = false;
+      });
+
+  void _startPick(Anime a) => setState(() {
+        _selecting = true;
+        final m = a.media;
+        _picked[m.key] = m;
+      });
+
+  void _clearSelection() => setState(() {
+        _selecting = false;
+        _picked.clear();
+      });
 
   @override
   void initState() {
@@ -291,15 +317,18 @@ class _AnimePageState extends State<AnimePage> {
     final side = phone ? 16.0 : Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
     final top = Layout.topChrome(context) + (phone ? 12 : 26);
-    final maxExtent = switch (ff) {
-      FormFactor.phone => 128.0,
-      FormFactor.tablet => 160.0,
-      FormFactor.desktop => (MediaQuery.sizeOf(context).width * .11).clamp(160.0, 210.0),
-    };
+    final maxExtent = (switch (ff) {
+          FormFactor.phone => 128.0,
+          FormFactor.tablet => 160.0,
+          FormFactor.desktop => (MediaQuery.sizeOf(context).width * .11).clamp(160.0, 210.0),
+        }) *
+        Layout.densityScale();
 
     return ColoredBox(
       color: VyseColors.bg,
-      child: Stack(children: [
+      child: ValueListenableBuilder(
+        valueListenable: MyList.items,
+        builder: (context, _, _) => Stack(children: [
         Positioned(top: 0, left: 0, right: 0, child: DeckGlow(tint: _tint)),
         PageScrollbar(
         controller: _scroll,
@@ -380,7 +409,9 @@ class _AnimePageState extends State<AnimePage> {
                       onChanged: (s) => _apply(_q.copyWith(sort: s)),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
+                  BatchSelectButton(active: _selecting, count: _picked.length, onTap: _toggleSelectMode),
+                  const SizedBox(width: 8),
                   _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
                 ]),
                 _ActiveFilters(query: _q, onChanged: _apply),
@@ -406,7 +437,14 @@ class _AnimePageState extends State<AnimePage> {
           ),
         ]),
       ),
+        if (_selecting)
+          BatchStatusBar(
+            selected: _picked.values.toList(),
+            onDone: _clearSelection,
+            onClear: _clearSelection,
+          ),
       ]),
+      ),
     );
   }
 
@@ -457,11 +495,19 @@ class _AnimePageState extends State<AnimePage> {
         delegate: SliverChildBuilderDelegate(
           (_, i) {
             final a = _items[i];
+            final m = a.media;
             return FadeSlideIn(
               key: ValueKey('$_generation/${a.id}'),
               delay: Duration(milliseconds: 22 * (i % 20)),
               offset: 12,
-              child: AnimeCard(anime: a, heroTag: 'anime/${a.id}'),
+              child: BatchSelectablePoster(
+                media: m,
+                selecting: _selecting,
+                selected: _picked.containsKey(m.key),
+                onLongPress: () => _startPick(a),
+                onToggle: () => _togglePick(a),
+                child: AnimeCard(anime: a, heroTag: 'anime/${a.id}'),
+              ),
             );
           },
           childCount: _items.length,
@@ -637,7 +683,7 @@ class AnimeCard extends StatelessWidget {
             ),
           ),
         ),
-        if (badge != null)
+        if (badge != null && AppSettings.showPosterBadges.value)
           Positioned(
             top: 7,
             left: 7,

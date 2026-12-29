@@ -11,6 +11,7 @@ import '../core/theme.dart';
 import '../data/account.dart';
 import '../data/app_settings.dart';
 import '../data/debrid/debrid.dart' show Debrid;
+import '../data/discover.dart';
 import '../data/party/alerts.dart';
 import '../data/party/dms.dart';
 import '../data/party/friends.dart';
@@ -23,9 +24,12 @@ import '../widgets/audiobook_widgets.dart';
 import '../widgets/common.dart';
 import '../widgets/p2p_consent.dart';
 import '../widgets/update_dialog.dart';
+import 'anime_page.dart';
 import 'concept_c_hubs.dart';
+import 'discover_page.dart';
 import 'floating.dart';
 import 'home_page.dart';
+import 'live_tv_page.dart';
 import 'party/dm_page.dart' show openDm, MiniChat;
 import 'party/party_page.dart';
 import 'party/party_widgets.dart' show PartyAvatar;
@@ -39,6 +43,18 @@ bool _updateOffered = false;
 Widget _tabRoot(NavItem item) => switch (item.id) {
       'home' => const HomePage(),
       'watch' => const WatchHubPage(),
+      'movies' => const DiscoverPage(
+          title: 'Film',
+          subtitle: 'Tutti i film su TMDB',
+          initial: DiscoverQuery(type: MediaType.movie),
+        ),
+      'tv' => const DiscoverPage(
+          title: 'Serie TV',
+          subtitle: 'Serie da tutto il mondo',
+          initial: DiscoverQuery(type: MediaType.tv),
+        ),
+      'anime' => const AnimePage(),
+      'live' => const LiveTvPage(),
       'read' => const ReadHubPage(),
       'listen' => const ListenHubPage(),
       'library' => const LibraryHubPage(),
@@ -417,8 +433,51 @@ class _ConceptCTopBar extends StatelessWidget {
             const SizedBox(width: 10),
             GlassIconButton(icon: Icons.search_rounded, label: 'Cerca', size: 42, onTap: onSearch),
           ]),
+          // Far-right: Discreet living-room clock on Android TV
+          if (isTvDevice && AppSettings.showTvClock.value)
+            const Align(alignment: Alignment.centerRight, child: _TvClock()),
         ]),
       ),
+    );
+  }
+}
+
+/// Discreet living-room clock shown top-right on Android TV.
+class _TvClock extends StatefulWidget {
+  const _TvClock();
+
+  @override
+  State<_TvClock> createState() => _TvClockState();
+}
+
+class _TvClockState extends State<_TvClock> {
+  Timer? _timer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hh = _now.hour.toString().padLeft(2, '0');
+    final mm = _now.minute.toString().padLeft(2, '0');
+    return Glass(
+      radius: 999,
+      opacity: VyseColors.light ? .72 : .10,
+      borderColor: VyseColors.ink.withValues(alpha: .14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      child: Text('$hh:$mm', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: VyseColors.textDim)),
     );
   }
 }

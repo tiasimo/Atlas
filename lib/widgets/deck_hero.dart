@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../core/layout.dart';
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 import 'common.dart';
 
 /// One card of a [DeckHero].
@@ -319,10 +320,10 @@ class _DeckHeroState extends State<DeckHero> {
     final scale = p <= 0 ? 1.0 : 1 - .09 * p;
     final left = p < 0 ? -w * .32 : (p == 0 ? 0.0 : w - w * scale + step * p);
     final top = (h - h * scale) / 2 + 6;
-    final radius = 24.0 * scale;
+    final radius = VyseColors.cardRadius(24.0 * scale);
 
     final matrix = Matrix4.identity();
-    if (is3d) {
+    if (is3d && AppSettings.deckTilt3d.value) {
       matrix
         ..setEntry(3, 2, 0.0012)
         ..rotateY(p < 0 ? -0.35 : (-0.20 - 0.03 * p));
@@ -479,31 +480,38 @@ class DeckGlow extends StatelessWidget {
   final ValueNotifier<Color?> tint;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: ValueListenableBuilder<Color?>(
-          valueListenable: tint,
-          builder: (context, c, _) => TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: c ?? VyseColors.accent),
-            duration: const Duration(milliseconds: 900),
-            builder: (context, col, _) {
-              final tone = col ?? VyseColors.accent;
-              return Container(
-                height: 920,
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(.42, -.35),
-                    radius: 1.15,
-                    colors: [
-                      tone.withValues(alpha: VyseColors.light ? .20 : .32),
-                      tone.withValues(alpha: VyseColors.light ? .07 : .10),
-                      tone.withValues(alpha: 0),
-                    ],
-                    stops: const [0, .48, 1],
-                  ),
+  Widget build(BuildContext context) {
+    final level = AppSettings.bokehIntensity.value;
+    if (level == 'off') return const SizedBox.shrink();
+    final factor = switch (level) {
+      'soft' => .55,
+      'vivid' => 1.45,
+      _ => 1.0,
+    };
+    return IgnorePointer(
+      child: ValueListenableBuilder<Color?>(
+        valueListenable: tint,
+        builder: (context, c, _) => TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: c ?? VyseColors.accent),
+          duration: const Duration(milliseconds: 900),
+          builder: (context, col, _) {
+            final tone = col ?? VyseColors.accent;
+            final a1 = ((VyseColors.light ? .20 : .32) * factor).clamp(0.0, .65);
+            final a2 = ((VyseColors.light ? .07 : .10) * factor).clamp(0.0, .28);
+            return Container(
+              height: 920,
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(.42, -.35),
+                  radius: 1.15,
+                  colors: [tone.withValues(alpha: a1), tone.withValues(alpha: a2), tone.withValues(alpha: 0)],
+                  stops: const [0, .48, 1],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
-      );
+      ),
+    );
+  }
 }

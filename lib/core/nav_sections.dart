@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_settings.dart';
+import 'layout.dart' show isTvDevice;
 
 /// One primary pillar of the Atlas Concept C navigation capsule / floating bottom dock.
 class NavItem {
   const NavItem(this.id, this.label, this.icon, this.activeIcon, {this.glyph});
 
-  /// Stable id used by saved order and hidden lists.
   final String id;
   final String label;
   final IconData icon;
   final IconData activeIcon;
-
-  /// Kept for backward compatibility; Atlas uses clean native icons throughout.
   final String? glyph;
 }
 
-/// The 5 Concept C pillars in their default order.
+/// The 5 Concept C pillars for Phone, Tablet & Desktop.
 const navItems = [
   NavItem('home', 'Home', Icons.home_outlined, Icons.home_rounded),
   NavItem('watch', 'Guarda', Icons.play_circle_outline_rounded, Icons.play_circle_rounded),
@@ -25,11 +23,25 @@ const navItems = [
   NavItem('library', 'Libreria', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
 ];
 
-NavItem navItem(String id) => navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);
+/// Living-room Android TV pillars: clean cinema focus (Home, Film, Serie TV, Anime, Libreria).
+const tvNavItems = [
+  NavItem('home', 'Home', Icons.home_outlined, Icons.home_rounded),
+  NavItem('movies', 'Film', Icons.movie_creation_outlined, Icons.movie_creation_rounded),
+  NavItem('tv', 'Serie TV', Icons.tv_outlined, Icons.tv_rounded),
+  NavItem('anime', 'Anime', Icons.animation_outlined, Icons.animation_rounded),
+  NavItem('library', 'Libreria', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
+];
+
+NavItem navItem(String id) {
+  for (final s in tvNavItems) {
+    if (s.id == id) return s;
+  }
+  return navItems.firstWhere((s) => s.id == id, orElse: () => navItems.first);
+}
 
 /// Sub-sections inside the hubs that the user can toggle on or off in Profile → Aspetto → Navigazione.
 enum SubModule {
-  anime('anime', 'Anime', 'Sotto-sezione Anime (AniList) dentro Guarda', Icons.animation_rounded),
+  anime('anime', 'Anime', 'Sotto-sezione Anime (AniList) dentro Guarda e su Android TV', Icons.animation_rounded),
   live('live', 'TV Live', 'Partite e canali IPTV dentro Guarda e fascia rapida in Home', Icons.live_tv_rounded),
   manga('manga', 'Manga', 'Mondo Manga (MangaWorld / MangaDex) dentro Leggi', Icons.menu_book_rounded),
   comics('comics', 'Fumetti', 'Mondo Fumetti (ReadComicsOnline / ComicHub) dentro Leggi', Icons.auto_stories_rounded),
@@ -44,7 +56,46 @@ enum SubModule {
   final IconData icon;
 }
 
-/// Visibility state of optional sub-modules (saved in [AppSettings.modulesOff]).
+/// Home page rows that can be individually shown or hidden (Settings → Aspetto → Righe in Home).
+enum HomeRowKind {
+  continueWatching('continue', 'Continua a guardare'),
+  trending('trending', 'Di tendenza ora'),
+  because('because', 'Se ti è piaciuto…'),
+  topMovies('topMovies', 'I 10 film più visti oggi'),
+  popularTv('popularTv', 'Le serie che guardano tutti'),
+  providers('providers', 'Servizi di streaming'),
+  nowPlaying('nowPlaying', 'Ora al cinema'),
+  anime('anime', 'Anime consigliati'),
+  topTv('topTv', 'Le 10 serie più viste oggi'),
+  genres('genres', 'Generi'),
+  topRated('topRated', 'I grandi di sempre'),
+  upcoming('upcoming', 'In arrivo');
+
+  const HomeRowKind(this.id, this.label);
+  final String id;
+  final String label;
+}
+
+abstract final class HomeRowLayout {
+  static final Listenable changes = AppSettings.homeRowsOff;
+
+  static Set<String> _off() => {for (final s in AppSettings.homeRowsOff.value.split(',')) if (s.trim().isNotEmpty) s.trim()};
+
+  static bool isOn(HomeRowKind k) => !_off().contains(k.id);
+
+  static void setOn(HomeRowKind k, bool on) {
+    final off = _off();
+    if (on) {
+      off.remove(k.id);
+    } else {
+      off.add(k.id);
+    }
+    AppSettings.homeRowsOff.set(off.join(','));
+  }
+
+  static void reset() => AppSettings.homeRowsOff.set('');
+}
+
 abstract final class ModuleLayout {
   static final Listenable changes = AppSettings.modulesOff;
 
@@ -65,15 +116,16 @@ abstract final class ModuleLayout {
   static void reset() => AppSettings.modulesOff.set('');
 }
 
-/// Settings → Aspetto → Navigazione: pillar order and hidden pillars, plus live adaptation
-/// when sub-modules (like Manga + Fumetti) are switched off.
 abstract final class NavLayout {
-  /// Fires when pillar order, hidden pillars, or sub-modules change.
-  static final Listenable changes = Listenable.merge([AppSettings.navOrder, AppSettings.navOff, AppSettings.modulesOff]);
+  static final Listenable changes = Listenable.merge([
+    AppSettings.navOrder,
+    AppSettings.navOff,
+    AppSettings.modulesOff,
+    AppSettings.tvModePreview,
+  ]);
 
   static List<String> _ids(String raw) => [for (final s in raw.split(',')) if (s.trim().isNotEmpty) s.trim()];
 
-  /// Every primary pillar in the user's saved order, hidden ones included.
   static List<NavItem> get all {
     final byId = {for (final s in navItems) s.id: s};
     final out = <NavItem>[];
@@ -96,7 +148,6 @@ abstract final class NavLayout {
     return out;
   }
 
-  /// Dynamic label for a pillar (e.g. "Leggi" becomes "Manga" if Fumetti is disabled).
   static String labelOf(NavItem item) {
     if (item.id == 'read') {
       final m = ModuleLayout.isOn(SubModule.manga);
@@ -107,8 +158,15 @@ abstract final class NavLayout {
     return item.label;
   }
 
-  /// Visible pillars in order. Never empty.
+  /// Visible pillars in order. On Android TV, restricts automatically to the living-room
+  /// essentials: Home, Film, Serie TV, Anime (when enabled), and Libreria.
   static List<NavItem> get visible {
+    if (isTvDevice) {
+      return [
+        for (final s in tvNavItems)
+          if (s.id != 'anime' || ModuleLayout.isOn(SubModule.anime)) s,
+      ];
+    }
     final list = all, off = _ids(AppSettings.navOff.value).toSet();
     final hasRead = ModuleLayout.isOn(SubModule.manga) || ModuleLayout.isOn(SubModule.comics);
     final on = [
@@ -125,7 +183,6 @@ abstract final class NavLayout {
     AppSettings.navOrder.set(ids == [for (final s in navItems) s.id].join(',') ? '' : ids);
   }
 
-  /// Shows or hides [s]. At least one pillar always stays visible.
   static void setOn(NavItem s, bool on) {
     final shown = visible;
     if (on == shown.contains(s)) return;
@@ -140,10 +197,10 @@ abstract final class NavLayout {
 
   static bool get isDefault => AppSettings.navOrder.value.isEmpty && AppSettings.navOff.value.isEmpty && AppSettings.modulesOff.value.isEmpty;
 
-  /// Restores the default 5 pillars and all sub-modules.
   static void reset() {
     AppSettings.navOrder.set('');
     AppSettings.navOff.set('');
     ModuleLayout.reset();
+    HomeRowLayout.reset();
   }
 }

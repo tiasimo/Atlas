@@ -194,33 +194,47 @@ class _RowError extends StatelessWidget {
 
 // ───────────────────────── Card shell ─────────────────────────
 
-/// Crisp white outline on hover, image brightens a touch. No zoom, no glow.
+/// Crisp outline on hover / Android TV D-Pad focus, with user-configured corner geometry.
 class OutlineCard extends StatelessWidget {
-  const OutlineCard({super.key, required this.label, required this.builder, this.radius = _cardRadius, this.onTap});
+  const OutlineCard({super.key, required this.label, required this.builder, this.radius = _cardRadius, this.onTap, this.onLongPress});
   final String label;
   final double radius;
   final Widget Function(bool hovered) builder;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap ?? () => comingSoon(context, label),
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .98 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: hovered ? VyseColors.strong : VyseColors.ink.withValues(alpha: .05), width: hovered ? 2 : 1),
+  Widget build(BuildContext context) {
+    final r = VyseColors.cardRadius(radius < 12 ? 12 : radius);
+    return Pressable(
+      onTap: onTap ?? () => comingSoon(context, label),
+      onLongPress: onLongPress,
+      builder: (context, hovered, pressed) => AnimatedScale(
+        scale: pressed ? .97 : (hovered && isTvDevice ? 1.045 : 1),
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(r),
+            border: Border.all(
+              color: hovered ? (isTvDevice ? VyseColors.accent : VyseColors.strong) : VyseColors.ink.withValues(alpha: .06),
+              width: hovered ? (isTvDevice ? 2.5 : 2) : 1,
+            ),
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(r),
+            color: VyseColors.surface,
+            boxShadow: hovered && isTvDevice
+                ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 22, offset: const Offset(0, 8))]
+                : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: builder(hovered)),
         ),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(radius), color: VyseColors.surface),
-        clipBehavior: Clip.antiAlias,
-        // Lorewatch: whatever is written over the artwork is white, by day as well
-        child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: builder(hovered)),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Widget _image(String? url, {Alignment alignment = Alignment.center}) => url == null

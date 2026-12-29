@@ -5,8 +5,10 @@ import '../core/format.dart';
 import '../core/layout.dart';
 import '../core/nav.dart';
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 import '../data/discover.dart';
 import '../data/tmdb.dart';
+import '../widgets/batch_status_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/deck_hero.dart';
 import '../widgets/media_rows.dart';
@@ -198,6 +200,28 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   final _tint = ValueNotifier<Color?>(null);
+  bool _selecting = false;
+  final _picked = <String, Media>{};
+
+  void _toggleSelectMode() => setState(() {
+        _selecting = !_selecting;
+        if (!_selecting) _picked.clear();
+      });
+
+  void _togglePick(Media m) => setState(() {
+        if (_picked.remove(m.key) == null) _picked[m.key] = m;
+        if (_picked.isEmpty) _selecting = false;
+      });
+
+  void _startPick(Media m) => setState(() {
+        _selecting = true;
+        _picked[m.key] = m;
+      });
+
+  void _clearSelection() => setState(() {
+        _selecting = false;
+        _picked.clear();
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +234,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         // Atlas: the colour of the poster in front, washing down from the top
         Positioned(top: 0, left: 0, right: 0, child: DeckGlow(tint: _tint)),
         ListenableBuilder(
-          listenable: _c,
+          listenable: Listenable.merge([_c, MyList.items]),
           builder: (context, _) {
             return _Results(
               controller: _c,
@@ -220,9 +244,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
               onApply: _apply,
               onOpenFilters: desktop ? _openFilterDrawer : _openFilterSheet,
               tint: _tint,
+              selecting: _selecting,
+              pickedKeys: _picked.keys.toSet(),
+              onToggleSelectMode: _toggleSelectMode,
+              onLongPressMedia: _startPick,
+              onTogglePick: _togglePick,
             );
           },
         ),
+        if (_selecting)
+          BatchStatusBar(
+            selected: _picked.values.toList(),
+            onDone: _clearSelection,
+            onClear: _clearSelection,
+          ),
       ]),
     );
   }
@@ -329,6 +364,11 @@ class _Results extends StatelessWidget {
     required this.onApply,
     required this.onOpenFilters,
     this.tint,
+    this.selecting = false,
+    this.pickedKeys = const {},
+    this.onToggleSelectMode,
+    this.onLongPressMedia,
+    this.onTogglePick,
   });
 
   final ValueNotifier<Color?>? tint;
@@ -338,6 +378,11 @@ class _Results extends StatelessWidget {
   final Widget? header;
   final void Function(DiscoverQuery q, {bool debounce}) onApply;
   final VoidCallback? onOpenFilters;
+  final bool selecting;
+  final Set<String> pickedKeys;
+  final VoidCallback? onToggleSelectMode;
+  final ValueChanged<Media>? onLongPressMedia;
+  final ValueChanged<Media>? onTogglePick;
 
   @override
   Widget build(BuildContext context) {
@@ -348,11 +393,12 @@ class _Results extends StatelessWidget {
     final side = phone ? 16.0 : Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
 
-    final maxExtent = switch (ff) {
-      FormFactor.phone => 128.0,
-      FormFactor.tablet => 160.0,
-      FormFactor.desktop => (MediaQuery.sizeOf(context).width * .11).clamp(160.0, 210.0),
-    };
+    final maxExtent = (switch (ff) {
+          FormFactor.phone => 128.0,
+          FormFactor.tablet => 160.0,
+          FormFactor.desktop => (MediaQuery.sizeOf(context).width * .11).clamp(160.0, 210.0),
+        }) *
+        Layout.densityScale();
 
     return PageScrollbar(
       controller: scroll,
@@ -384,8 +430,12 @@ class _Results extends StatelessWidget {
               ],
               Row(children: [
                 Expanded(child: _SortBar(sort: q.sort, onChanged: (s) => onApply(q.copyWith(sort: s)))),
+                if (onToggleSelectMode != null) ...[
+                  const SizedBox(width: 8),
+                  BatchSelectButton(active: selecting, count: pickedKeys.length, onTap: onToggleSelectMode!),
+                ],
                 if (onOpenFilters != null) ...[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   _FiltersButton(count: q.activeFilters, onTap: onOpenFilters!),
                 ],
               ]),
@@ -477,7 +527,14 @@ class _Results extends StatelessWidget {
               key: ValueKey('${c.generation}/${m.key}'),
               delay: Duration(milliseconds: 22 * (i % 20)),
               offset: 12,
-              child: _DiscoverCard(media: m, showKind: c.query.type == MediaType.all),
+              child: BatchSelectablePoster(
+                media: m,
+                selecting: selecting,
+                selected: pickedKeys.contains(m.key),
+                onLongPress: () => onLongPressMedia?.call(m),
+                onToggle: () => onTogglePick?.call(m),
+                child: _DiscoverCard(media: m, showKind: c.query.type == MediaType.all),
+              ),
             );
           },
           childCount: c.items.length,
@@ -608,7 +665,7 @@ class _DiscoverCard extends StatelessWidget {
             ),
           ),
         ),
-        if (showKind && media.isTv)
+        if (showKind && media.isTv && AppSettings.showPosterBadges.value)
           Positioned(
             top: 7,
             left: 7,

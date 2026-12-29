@@ -36,6 +36,7 @@ void _hideSystemBars() => SystemChrome.setEnabledSystemUIMode(SystemUiMode.immer
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initDeviceType();
   if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
     _hideSystemBars();
     SystemChrome.setSystemUIChangeCallback((barsShowing) async {
@@ -166,6 +167,7 @@ class _VyseAppState extends State<VyseApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     AppSettings.themeMode.addListener(_apply);
     AppSettings.themeId.addListener(_repaint);
+    AppSettings.lookChanges.addListener(_repaint);
     VyseColors.themeColor = () => AppSettings.theme.color;
     VyseColors.themeHot = () => AppSettings.theme.hot;
     VyseColors.light = _wantLight();
@@ -176,6 +178,7 @@ class _VyseAppState extends State<VyseApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     AppSettings.themeMode.removeListener(_apply);
     AppSettings.themeId.removeListener(_repaint);
+    AppSettings.lookChanges.removeListener(_repaint);
     super.dispose();
   }
 
