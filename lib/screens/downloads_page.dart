@@ -135,7 +135,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final phone = Layout.isPhone(context);
     final side = phone ? 16.0 : Layout.inset(context);
     final right = pageRight(context);
-    final top = Layout.windowChrome(context) + (phone ? 12 : 24);
+    final top = Layout.topChrome(context) + (phone ? 12 : 24);
     final desktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
     return ColoredBox(

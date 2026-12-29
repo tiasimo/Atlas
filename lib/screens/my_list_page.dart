@@ -175,7 +175,7 @@ class _MyListPageState extends State<MyListPage> {
     final ff = Layout.of(context);
     final side = phone ? 16.0 : Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
-    final top = Layout.windowChrome(context) + (phone ? 12 : 24);
+    final top = Layout.topChrome(context) + (phone ? 12 : 24);
 
     return ListenableBuilder(
       listenable: Listenable.merge([MyList.items, WatchProgress.entries, AppSettings.myListGrid, AppSettings.myListSort]),

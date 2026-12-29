@@ -256,15 +256,17 @@ class VyseWordmark extends StatelessWidget {
   final double fontSize;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-        TextSpan(children: [
-          TextSpan(text: 'At'),
-          TextSpan(text: 'las', style: TextStyle(color: VyseColors.accent)),
-        ]),
+  Widget build(BuildContext context) => Text(
+        'ATLAS',
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.clip,
-        style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w900, letterSpacing: -.6),
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          letterSpacing: fontSize * .18,
+          color: VyseColors.text,
+        ),
       );
 }
 

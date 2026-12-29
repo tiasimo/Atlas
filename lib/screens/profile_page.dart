@@ -1064,49 +1064,71 @@ class _Navigation extends StatelessWidget {
         NavLayout.setOrder(next);
       }
 
-      return _Section(
-        title: 'Navigazione',
-        subtitle: 'Le sezioni della barra di navigazione, in ordine: dall\'alto in basso sulla barra laterale, da sinistra a destra sul telefono. '
-            'Trascina una riga o usa le frecce per spostarla; spegnine una per nasconderla. '
-            'Atlas si apre sulla prima visibile, e Indietro ci riporta lì. Profilo e impostazioni ci sono sempre.',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: list.length,
-            onReorderItem: move,
-            proxyDecorator: (child, _, _) => Material(
-              color: Colors.transparent,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: VyseColors.surfaceHi,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: accent.withValues(alpha: .35)),
-                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))],
+          _Section(
+            title: 'Navigazione',
+            subtitle: 'I 5 pilastri della capsula flottante (in alto su PC e Tablet, in basso su Smartphone). '
+                'Trascina o usa le frecce per riordinarli; spegnine uno per nasconderlo e la barra si ricentrerà automaticamente. '
+                'Profilo e impostazioni restano sempre accessibili dal tuo avatar circolare in alto a sinistra.',
+            children: [
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: list.length,
+                onReorderItem: move,
+                proxyDecorator: (child, _, _) => Material(
+                  color: Colors.transparent,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: VyseColors.surfaceHi,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: accent.withValues(alpha: .35)),
+                      boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))],
+                    ),
+                    child: child,
+                  ),
                 ),
-                child: child,
+                itemBuilder: (context, i) {
+                  final on = shown.contains(list[i]);
+                  return _NavRow(
+                    key: ValueKey(list[i].id),
+                    item: list[i],
+                    index: i,
+                    count: list.length,
+                    on: on,
+                    first: list[i] == shown.first,
+                    // the last one showing stays: an empty navbar leads nowhere
+                    locked: on && shown.length == 1,
+                    onMove: (d) => move(i, i + d),
+                  );
+                },
               ),
-            ),
-            itemBuilder: (context, i) {
-              final on = shown.contains(list[i]);
-              return _NavRow(
-                key: ValueKey(list[i].id),
-                item: list[i],
-                index: i,
-                count: list.length,
-                on: on,
-                first: list[i] == shown.first,
-                // the last one showing stays: an empty navbar leads nowhere
-                locked: on && shown.length == 1,
-                onMove: (d) => move(i, i + d),
-              );
-            },
+              _Row(
+                title: 'Ordine predefinito',
+                subtitle: 'Ripristina i 5 pilastri e tutti i moduli visibili',
+                trailing: _SmallButton(label: 'Ripristina', icon: Icons.restart_alt_rounded, onTap: NavLayout.reset),
+              ),
+            ],
           ),
-          _Row(
-            title: 'Ordine predefinito',
-            subtitle: 'Prima la Home e tutte le sezioni visibili',
-            trailing: _SmallButton(label: 'Ripristina', icon: Icons.restart_alt_rounded, onTap: NavLayout.reset),
+          _Section(
+            title: 'Moduli e sotto-sezioni',
+            subtitle: 'Scegli quali sezioni secondarie mostrare dentro Guarda, Leggi, Ascolta, Libreria e Home.',
+            children: [
+              for (final m in SubModule.values)
+                _Row(
+                  title: m.label,
+                  subtitle: m.subtitle,
+                  trailing: _Switch(
+                    value: ModuleLayout.isOn(m),
+                    color: accent,
+                    thumb: onAccentOf(context),
+                    onChanged: (v) => ModuleLayout.setOn(m, v),
+                  ),
+                ),
+            ],
           ),
         ],
       );
