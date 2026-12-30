@@ -86,6 +86,20 @@ Future<void> openPlayer(BuildContext context, Media media, {PlayerEpisode? episo
     if (!context.mounted) return;
     return openAnimePlayer(context, a, episode: episode?.number ?? 1);
   }
+  if (media.tmdbAnime) {
+    // Japanese anime discovered via TMDB (Search / Home Hero / Discover) → route to AniList & AnimeWorld
+    final matched = await AniList.matchTitle(
+      media.title,
+      year: int.tryParse(media.year ?? ''),
+      movie: !media.isTv,
+    );
+    if (matched != null && context.mounted) {
+      final full = await AniList.details(matched.id).catchError((Object _) => matched);
+      if (!context.mounted) return;
+      return openAnimePlayer(context, full, episode: episode?.number ?? 1);
+    }
+    if (!context.mounted) return;
+  }
   // your room (streaming mode off: once you've picked a source for it)
   if (Rooms.mine.value?.iOwn == true && AppSettings.streamingMode.value) {
     final at = WatchProgress.resumeSeconds(media, season: episode?.season, episode: episode?.number);
@@ -1988,7 +2002,10 @@ class _PlayerPageState extends State<_PlayerView> {
     final all = animeServersFor(widget.anime!.anime);
     final want = AppSettings.animeAudio.value;
     final dub = want.isNotEmpty && all.any((s) => s.audio == want);
-    final order = [...all.where((s) => dub ? s.audio == want : s.audio == null), if (dub) ...all.where((s) => s.audio == null)];
+    final order = [
+      ...all.where((s) => dub ? s.audio == want : s.audio == null),
+      ...all.where((s) => dub ? s.audio == null : s.audio != null),
+    ];
     final first = Completer<StreamSource?>();
     final asked = <Future<void>>[];
     for (final server in order) {

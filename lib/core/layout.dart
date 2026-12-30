@@ -80,8 +80,10 @@ class Layout {
       };
 
   /// Height reserved at the top for the floating Atlas Concept C top bar.
+  /// On Android TV the top bar occupies its own Column slot above the page so scrolled content
+  /// never collides behind ATLAS, hence topChrome is 0 on TV.
   static double topChrome(BuildContext context) =>
-      LayoutFrame.of(context) != null ? 0 : windowChrome(context) + (isPhone(context) ? 58 : (isTvDevice ? 82 : 74));
+      LayoutFrame.of(context) != null || isTvDevice ? 0 : windowChrome(context) + (isPhone(context) ? 58 : 74);
 
   /// Poster width multiplier driven by Settings → Aspetto → Densità poster.
   static double densityScale() => switch (AppSettings.posterDensity.value) {

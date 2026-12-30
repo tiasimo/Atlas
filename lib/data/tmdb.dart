@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'anilist.dart' show AniList, AnimeQuery, AnimeSort;
+
 // TMDB v3 key. Override at build time with --dart-define=TMDB_API_KEY=...
 const _apiKey = String.fromEnvironment(
   'TMDB_API_KEY',
@@ -266,11 +268,17 @@ class HomeFeed {
   Future<List<Media>> popularTv() => _memo('popularTv', () => Tmdb.list('/tv/popular', tv: true));
   Future<List<Media>> nowPlaying() => _memo('nowPlaying', () => Tmdb.list('/movie/now_playing', tv: false));
   Future<List<Media>> topTvToday() => _memo('topTv', () => Tmdb.list('/trending/tv/day', tv: true));
-  Future<List<Media>> anime() => _memo('anime', () => Tmdb.list('/discover/tv', tv: true, keepAnime: true, query: {
-        'with_genres': '16',
-        'with_original_language': 'ja',
-        'sort_by': 'popularity.desc',
-      }));
+  Future<List<Media>> anime() => _memo('anime', () async {
+        try {
+          final res = await AniList.browse(const AnimeQuery(sort: AnimeSort.trending));
+          if (res.items.isNotEmpty) return [for (final a in res.items) a.media];
+        } catch (_) {}
+        return Tmdb.list('/discover/tv', tv: true, keepAnime: true, query: {
+          'with_genres': '16',
+          'with_original_language': 'ja',
+          'sort_by': 'popularity.desc',
+        });
+      });
   Future<List<Media>> topRated() => _memo('topRated', () => Tmdb.list('/movie/top_rated', tv: false));
   Future<List<Media>> upcoming() => _memo('upcoming', () => Tmdb.list('/movie/upcoming', tv: false));
   Future<List<Media>> trendingToday() => _memo('trendingToday', () => Tmdb.list('/trending/all/day'));

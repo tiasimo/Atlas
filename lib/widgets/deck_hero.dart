@@ -396,29 +396,34 @@ class _PrimaryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .96 : (hovered ? 1.03 : 1),
-          duration: const Duration(milliseconds: 140),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-            decoration: BoxDecoration(
-              color: VyseColors.strong,
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: [
-                BoxShadow(
-                  color: VyseColors.strong.withValues(alpha: VyseColors.light ? .22 : (hovered ? .38 : .24)),
-                  blurRadius: hovered ? 28 : 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .96 : (tvFocus ? 1.06 : (hovered ? 1.03 : 1)),
+            duration: const Duration(milliseconds: 140),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              decoration: BoxDecoration(
+                color: VyseColors.strong,
+                borderRadius: BorderRadius.circular(999),
+                border: tvFocus ? Border.all(color: VyseColors.accent, width: 2.8) : null,
+                boxShadow: [
+                  BoxShadow(
+                    color: (tvFocus ? VyseColors.accent : VyseColors.strong)
+                        .withValues(alpha: tvFocus ? .55 : (VyseColors.light ? .22 : (hovered ? .38 : .24))),
+                    blurRadius: tvFocus ? 26 : (hovered ? 28 : 20),
+                    offset: Offset(0, tvFocus ? 4 : 8),
+                  ),
+                ],
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 19, color: VyseColors.onStrong),
+                const SizedBox(width: 9),
+                Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: VyseColors.onStrong)),
+              ]),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 19, color: VyseColors.onStrong),
-              const SizedBox(width: 9),
-              Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: VyseColors.onStrong)),
-            ]),
-          ),
-        ),
+          );
+        },
       );
 }
 
@@ -431,21 +436,31 @@ class _SecondaryGlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .96 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: Glass(
-            radius: 999,
-            opacity: hovered ? .22 : .12,
-            borderColor: VyseColors.ink.withValues(alpha: hovered ? .28 : .16),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 18, color: VyseColors.text),
-              const SizedBox(width: 8),
-              Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: VyseColors.text)),
-            ]),
-          ),
-        ),
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .96 : (tvFocus ? 1.06 : 1),
+            duration: const Duration(milliseconds: 140),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: tvFocus ? Border.all(color: VyseColors.accent, width: 2.4) : null,
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 18)] : null,
+              ),
+              child: Glass(
+                radius: 999,
+                opacity: hovered ? .22 : .12,
+                borderColor: tvFocus ? Colors.transparent : VyseColors.ink.withValues(alpha: hovered ? .28 : .16),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 18, color: VyseColors.text),
+                  const SizedBox(width: 8),
+                  Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: VyseColors.text)),
+                ]),
+              ),
+            ),
+          );
+        },
       );
 }
 
@@ -457,20 +472,27 @@ class _RoundGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .92 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: VyseColors.ink.withValues(alpha: hovered ? .18 : .09),
-              border: Border.all(color: VyseColors.ink.withValues(alpha: hovered ? .28 : .14)),
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .92 : (tvFocus ? 1.12 : 1),
+            duration: const Duration(milliseconds: 120),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tvFocus ? VyseColors.accent.withValues(alpha: .28) : VyseColors.ink.withValues(alpha: hovered ? .18 : .09),
+                border: Border.all(
+                  color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .28 : .14),
+                  width: tvFocus ? 2.4 : 1,
+                ),
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .45), blurRadius: 14)] : null,
+              ),
+              child: Icon(icon, size: 22, color: VyseColors.text),
             ),
-            child: Icon(icon, size: 22, color: VyseColors.text),
-          ),
-        ),
+          );
+        },
       );
 }
 

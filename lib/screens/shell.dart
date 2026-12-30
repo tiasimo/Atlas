@@ -79,6 +79,74 @@ class _AppShellState extends State<AppShell> {
   WatchState? _lastWatch;
   Set<String>? _requests;
 
+  // Android TV bidirectional D-Pad focus bridge between the active page and top bar
+  final _topBarScope = FocusScopeNode(debugLabel: 'tvTopBar');
+  final _pageScope = FocusScopeNode(debugLabel: 'tvPage');
+  final _tabFocusNodes = <String, FocusNode>{};
+  FocusNode _tabNode(String id) => _tabFocusNodes.putIfAbsent(id, () => FocusNode(debugLabel: 'tvTab/$id'));
+
+  void _focusTopBar() {
+    final target = _tabFocusNodes[_current];
+    if (target != null && target.canRequestFocus) {
+      target.requestFocus();
+    } else {
+      _topBarScope.requestFocus();
+    }
+  }
+
+  void _focusPage() {
+    final prev = _pageScope.focusedChild;
+    if (prev != null && prev.canRequestFocus && prev.context != null) {
+      prev.requestFocus();
+      return;
+    }
+    final first = _pageScope.traversalDescendants
+        .where((n) => n.canRequestFocus && !n.skipTraversal && n.context != null)
+        .firstOrNull;
+    if (first != null) {
+      first.requestFocus();
+    } else {
+      _pageScope.requestFocus();
+    }
+  }
+
+  KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
+    if (!isTvDevice || fullWindow.value > 0 || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      final current = FocusManager.instance.primaryFocus;
+      if (current != null && current.focusInDirection(TraversalDirection.up)) {
+        return KeyEventResult.handled;
+      }
+      _focusTopBar();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onTopBarKey(FocusNode node, KeyEvent event) {
+    if (!isTvDevice || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _focusPage();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      final cur = FocusManager.instance.primaryFocus;
+      if (cur == null || !cur.focusInDirection(TraversalDirection.left)) {
+        _topBarScope.previousFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      final cur = FocusManager.instance.primaryFocus;
+      if (cur == null || !cur.focusInDirection(TraversalDirection.right)) {
+        _topBarScope.nextFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   void _updateChanged() {
     final u = Updater.instance.newer;
     if (u == null || Updater.instance.stage != UpdateStage.available || _updateOffered || !Updater.instance.shouldOffer(u)) return;
@@ -191,6 +259,11 @@ class _AppShellState extends State<AppShell> {
     Updater.instance.removeListener(_updateChanged);
     _dms?.cancel();
     _p2pAsks?.cancel();
+    _topBarScope.dispose();
+    _pageScope.dispose();
+    for (final n in _tabFocusNodes.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -246,6 +319,7 @@ class _AppShellState extends State<AppShell> {
       return true;
     });
     if (!open) nav.push(ShellRoute(settings: const RouteSettings(name: ProfilePage.route), child: const ProfilePage()));
+    if (isTvDevice) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPage() : null);
   }
 
   /// Global search opens cleanly from the circular search button beside the navigation capsule.
@@ -258,6 +332,7 @@ class _AppShellState extends State<AppShell> {
       return true;
     });
     if (!open) nav.push(ShellRoute(settings: const RouteSettings(name: 'search'), child: const SearchPage()));
+    if (isTvDevice) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPage() : null);
   }
 
   void _onSystemBack() {
@@ -278,7 +353,7 @@ class _AppShellState extends State<AppShell> {
     final id = _current;
 
     final page = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 340),
+      duration: Duration(milliseconds: isTvDevice ? 160 : 340),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
@@ -302,6 +377,45 @@ class _AppShellState extends State<AppShell> {
   Widget _scaffold(BuildContext context, bool phone, Widget page) {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final sections = NavLayout.visible;
+    if (isTvDevice) {
+      return Scaffold(
+        backgroundColor: VyseColors.bg,
+        body: ValueListenableBuilder<int>(
+          valueListenable: fullWindow,
+          builder: (context, full, _) => Stack(children: [
+            if (full == 0) const Positioned.fill(child: RepaintBoundary(child: _AmbientGlow())),
+            Column(children: [
+              if (full == 0)
+                FocusScope(
+                  node: _topBarScope,
+                  onKeyEvent: _onTopBarKey,
+                  child: FocusTraversalGroup(
+                    policy: ReadingOrderTraversalPolicy(),
+                    child: _ConceptCTopBar(
+                      items: sections,
+                      selected: _current,
+                      profileActive: _settingsOpen > 0,
+                      tabNode: _tabNode,
+                      onSelect: _select,
+                      onHome: () => _select(NavLayout.visible.first.id),
+                      onProfile: _openProfile,
+                      onSearch: _openSearch,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: FocusScope(
+                  node: _pageScope,
+                  autofocus: true,
+                  onKeyEvent: _onPageKey,
+                  child: page,
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: VyseColors.bg,
       body: ValueListenableBuilder<int>(
@@ -375,6 +489,7 @@ class _ConceptCTopBar extends StatelessWidget {
     required this.onHome,
     required this.onProfile,
     required this.onSearch,
+    this.tabNode,
   });
 
   final List<NavItem> items;
@@ -384,30 +499,35 @@ class _ConceptCTopBar extends StatelessWidget {
   final VoidCallback onHome;
   final VoidCallback onProfile;
   final VoidCallback onSearch;
+  final FocusNode Function(String id)? tabNode;
 
   @override
   Widget build(BuildContext context) {
     final top = Layout.windowChrome(context);
     final inset = Layout.inset(context);
     return Container(
-      padding: EdgeInsets.fromLTRB(inset, top + 12, inset, 10),
+      padding: EdgeInsets.fromLTRB(inset, top + (isTvDevice ? 10 : 12), inset, 10),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [VyseColors.bg.withValues(alpha: .88), VyseColors.bg.withValues(alpha: 0)],
-        ),
+        color: isTvDevice ? VyseColors.bg.withValues(alpha: .92) : null,
+        gradient: isTvDevice
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [VyseColors.bg.withValues(alpha: .88), VyseColors.bg.withValues(alpha: 0)],
+              ),
       ),
       child: SizedBox(
-        height: 46,
+        height: 48,
         child: Stack(alignment: Alignment.center, children: [
           // Far-left: Circular Profile Avatar ONLY + ATLAS wordmark
           Align(
             alignment: Alignment.centerLeft,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _CircularProfileButton(size: 36, active: profileActive, onTap: onProfile),
+              _CircularProfileButton(size: 38, active: profileActive, onTap: onProfile),
               const SizedBox(width: 14),
               Pressable(
+                canRequestFocus: !isTvDevice,
                 onTap: onHome,
                 builder: (_, _, _) => const VyseWordmark(fontSize: 18),
               ),
@@ -426,6 +546,7 @@ class _ConceptCTopBar extends StatelessWidget {
                   _CapsuleTab(
                     label: NavLayout.labelOf(item),
                     active: !profileActive && item.id == selected,
+                    focusNode: tabNode?.call(item.id),
                     onTap: () => onSelect(item.id),
                   ),
               ]),
@@ -483,36 +604,54 @@ class _TvClockState extends State<_TvClock> {
 }
 
 class _CapsuleTab extends StatelessWidget {
-  const _CapsuleTab({required this.label, required this.active, required this.onTap});
+  const _CapsuleTab({required this.label, required this.active, required this.onTap, this.focusNode});
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Pressable(
+        focusNode: focusNode,
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            color: active
-                ? VyseColors.ink.withValues(alpha: VyseColors.light ? .12 : .18)
-                : (hovered ? VyseColors.ink.withValues(alpha: .07) : Colors.transparent),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              fontSize: 13.5,
-              letterSpacing: -.1,
-              fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-              color: active || hovered ? VyseColors.text : VyseColors.textDim,
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .95 : (tvFocus ? 1.07 : 1),
+            duration: const Duration(milliseconds: 140),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: tvFocus
+                    ? VyseColors.accent.withValues(alpha: active ? .34 : .22)
+                    : active
+                        ? VyseColors.ink.withValues(alpha: VyseColors.light ? .12 : .18)
+                        : (hovered ? VyseColors.ink.withValues(alpha: .07) : Colors.transparent),
+                border: Border.all(
+                  color: tvFocus ? VyseColors.accent : Colors.transparent,
+                  width: tvFocus ? 2.2 : 1,
+                ),
+                boxShadow: tvFocus
+                    ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 16)]
+                    : null,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  letterSpacing: -.1,
+                  fontWeight: active || tvFocus ? FontWeight.w800 : FontWeight.w600,
+                  color: active || hovered ? VyseColors.text : VyseColors.textDim,
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
 }
 
@@ -565,29 +704,32 @@ class _CircularProfileButton extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
         tooltip: 'Profilo e impostazioni',
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .92 : (hovered ? 1.06 : 1),
-          duration: const Duration(milliseconds: 140),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: active ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .55 : .28),
-                width: active ? 2 : 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: (active ? VyseColors.accent : Colors.black).withValues(alpha: active ? .35 : .35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .92 : (tvFocus ? 1.14 : (hovered ? 1.06 : 1)),
+            duration: const Duration(milliseconds: 140),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: active || tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .55 : .28),
+                  width: tvFocus ? 2.8 : (active ? 2 : 1.5),
                 ),
-              ],
+                boxShadow: [
+                  BoxShadow(
+                    color: (active || tvFocus ? VyseColors.accent : Colors.black).withValues(alpha: tvFocus ? .55 : .35),
+                    blurRadius: tvFocus ? 18 : 12,
+                    offset: Offset(0, tvFocus ? 0 : 4),
+                  ),
+                ],
+              ),
+              child: ProfileAvatar(size: size - 4),
             ),
-            child: ProfileAvatar(size: size - 4),
-          ),
-        ),
+          );
+        },
       );
 }
 

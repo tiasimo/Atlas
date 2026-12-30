@@ -97,6 +97,55 @@ class AniList {
         throw e;
       });
 
+  static final _matches = <String, Future<Anime?>>{};
+
+  /// Resolves a TMDB anime title to its AniList entry so it opens and plays via AnimeWorld.
+  static Future<Anime?> matchTitle(String title, {int? year, bool movie = false}) {
+    final clean = title.trim();
+    if (clean.isEmpty) return Future.value(null);
+    final key = '${clean.toLowerCase()}|${year ?? ''}|$movie';
+    return _matches[key] ??= () async {
+      try {
+        var items = (await browse(AnimeQuery(
+          search: clean,
+          formats: movie ? const {'MOVIE'} : const {},
+        )))
+            .items;
+        if (items.isEmpty && movie) {
+          items = (await browse(AnimeQuery(search: clean))).items;
+        }
+        if (items.isEmpty) return null;
+        String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        final want = norm(clean);
+        int score(Anime a) {
+          var s = 0;
+          final names = [a.english, a.romaji, a.native, ...a.synonyms].where((x) => x.isNotEmpty).map(norm);
+          if (names.any((n) => n == want)) {
+            s += 100;
+          } else if (names.any((n) => n.contains(want) || want.contains(n))) {
+            s += 40;
+          }
+          if (year != null && a.year != null) {
+            final diff = (a.year! - year).abs();
+            if (diff == 0) {
+              s += 30;
+            } else if (diff == 1) {
+              s += 15;
+            }
+          }
+          if (a.isMovie == movie) s += 20;
+          return s;
+        }
+
+        items.sort((a, b) => score(b).compareTo(score(a)));
+        return items.first;
+      } catch (_) {
+        _matches.remove(key);
+        return null;
+      }
+    }();
+  }
+
   static Future<List<String>>? _genres;
   static Future<List<String>> genres() => _genres ??= query('{ GenreCollection }')
       .then((d) => (d['GenreCollection'] as List).cast<String>())

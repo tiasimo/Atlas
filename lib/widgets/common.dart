@@ -12,12 +12,22 @@ import '../data/app_settings.dart';
 
 /// Hover + press + Android TV D-Pad Focus state for any tappable surface.
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.builder, this.onTap, this.onLongPress, this.tooltip});
+  const Pressable({
+    super.key,
+    required this.builder,
+    this.onTap,
+    this.onLongPress,
+    this.tooltip,
+    this.focusNode,
+    this.canRequestFocus = true,
+  });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String? tooltip;
+  final FocusNode? focusNode;
+  final bool canRequestFocus;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -46,16 +56,18 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final active = _hovered || _focused;
     Widget child = Focus(
-      canRequestFocus: widget.onTap != null || widget.onLongPress != null,
+      focusNode: widget.focusNode,
+      canRequestFocus: widget.canRequestFocus && (widget.onTap != null || widget.onLongPress != null),
       onFocusChange: (f) {
         if (f == _focused) return;
         setState(() => _focused = f);
-        if (f && isTvDevice && mounted) {
+        if (f && isTvDevice && mounted && Scrollable.maybeOf(context) != null) {
           Scrollable.ensureVisible(
             context,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            alignment: 0.22,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
           );
         }
       },
@@ -424,21 +436,30 @@ class GlassIconButton extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
         tooltip: label,
         onTap: onTap ?? () => comingSoon(context, label),
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .92 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: VyseColors.ink.withValues(alpha: hovered ? .2 : .1),
-              border: Border.all(color: VyseColors.ink.withValues(alpha: hovered ? .35 : .14)),
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .92 : (tvFocus ? 1.12 : 1),
+            duration: const Duration(milliseconds: 130),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tvFocus ? VyseColors.accent.withValues(alpha: .26) : VyseColors.ink.withValues(alpha: hovered ? .2 : .1),
+                border: Border.all(
+                  color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .35 : .14),
+                  width: tvFocus ? 2.5 : 1,
+                ),
+                boxShadow: tvFocus
+                    ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .45), blurRadius: 16)]
+                    : null,
+              ),
+              child: Icon(icon, size: size * .45, color: VyseColors.text),
             ),
-            child: Icon(icon, size: size * .45, color: VyseColors.text),
-          ),
-        ),
+          );
+        },
       );
 }
 

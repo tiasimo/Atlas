@@ -74,11 +74,21 @@ Future<void> openStudio(BuildContext context, Studio s) => Navigator.of(context)
 
 /// Opens the details page for [media]. Pass [heroTag] (the tag on the card's poster) to fly the
 /// poster into place.
-Future<void> openDetails(BuildContext context, Media media, {String? heroTag}) => media.manga
-    ? openMangaFromList(context, media)
-    : media.anime
-    ? openAnime(context, Anime.fromMedia(media), heroTag: heroTag)
-    : Navigator.of(context).push(ShellRoute(child: DetailsPage(media: media, heroTag: heroTag)));
+Future<void> openDetails(BuildContext context, Media media, {String? heroTag}) async {
+  if (media.manga) return openMangaFromList(context, media);
+  if (media.anime) return openAnime(context, Anime.fromMedia(media), heroTag: heroTag);
+  if (media.tmdbAnime) {
+    final matched = await AniList.matchTitle(
+      media.title,
+      year: int.tryParse(media.year ?? ''),
+      movie: !media.isTv,
+    );
+    if (!context.mounted) return;
+    if (matched != null) return openAnime(context, matched, heroTag: heroTag);
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push(ShellRoute(child: DetailsPage(media: media, heroTag: heroTag)));
+}
 
 /// Lorewatch: a manga from My List (AniList): pick where to read it. Each library is searched by
 /// title, with how many chapters it has of it.

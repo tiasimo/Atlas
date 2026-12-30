@@ -69,29 +69,43 @@ class _HubPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            color: selected
-                ? VyseColors.strong
-                : (hovered ? VyseColors.ink.withValues(alpha: .08) : Colors.transparent),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 15, color: selected ? VyseColors.onStrong : VyseColors.textDim),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? VyseColors.onStrong : VyseColors.textDim,
+        builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .95 : (tvFocus ? 1.06 : 1),
+            duration: const Duration(milliseconds: 140),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: selected
+                    ? VyseColors.strong
+                    : (tvFocus
+                        ? VyseColors.accent.withValues(alpha: .22)
+                        : (hovered ? VyseColors.ink.withValues(alpha: .08) : Colors.transparent)),
+                border: Border.all(
+                  color: tvFocus ? VyseColors.accent : Colors.transparent,
+                  width: tvFocus ? 2.2 : 1,
+                ),
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .40), blurRadius: 14)] : null,
               ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 15, color: selected ? VyseColors.onStrong : (tvFocus ? VyseColors.text : VyseColors.textDim)),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected || tvFocus ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? VyseColors.onStrong : (tvFocus ? VyseColors.text : VyseColors.textDim),
+                  ),
+                ),
+              ]),
             ),
-          ]),
-        ),
+          );
+        },
       );
 }
 
