@@ -6,6 +6,7 @@ import 'data/account.dart';
 import 'data/account_sync.dart';
 import 'data/gist_sync.dart';
 import 'data/addons.dart' show Addons;
+import 'data/anime_repos.dart' show AnimeRepos;
 import 'data/badges.dart' show Badges;
 import 'data/audiobook_player.dart' show AudiobookPlayer;
 import 'data/manga_library.dart' show MangaFavorites, MangaHistory;
@@ -55,6 +56,7 @@ Future<void> main() async {
   await Torrents.initialize(); // iPhone and iPad: is the engine in this build (instant elsewhere)
   unawaited(Downloads.instance.initialize()); // the saved list; nothing starts by itself
   Addons.start();
+  unawaited(AnimeRepos.initialize());
   Badges.start();
   await WatchProgress.initialize();
   await MyList.initialize();

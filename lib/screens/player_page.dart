@@ -2130,7 +2130,7 @@ class _PlayerPageState extends State<_PlayerView> {
   /// A server picked from the Sources list or a dubbed audio row, by name.
   void _pickNamed(String name) {
     if (widget.anime != null) {
-      final s = animeServers.where((x) => x.name == name).firstOrNull;
+      final s = animeServersFor(widget.anime!.anime).where((x) => x.name == name).firstOrNull;
       if (s != null) _pickAnime(s);
     } else {
       final l = _session?.links.where((x) => x.source.scraper == null && x.name == name).firstOrNull;

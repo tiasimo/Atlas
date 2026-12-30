@@ -5,13 +5,14 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
 import 'anilist.dart';
+import 'anime_repos.dart';
 import 'intro_db.dart' show Segment;
 import 'net.dart';
 import 'sources.dart' show StreamSource;
 import 'stream_proxy.dart';
 import 'subtitles.dart' show SubtitleTrack;
 
-/// Built-in anime streaming server (Atlas: AnimeWorld only — sub ITA & doppiaggio italiano).
+/// Built-in anime streaming server (AnimeWorld) + user-installed Mangayomi JS repo extensions.
 class AnimeServer {
   const AnimeServer(this.name, this._fetch, {required this.note, this.audio, this.adult = false, this.subtitles = false});
   final String name;
@@ -40,8 +41,13 @@ class AnimeServer {
   }
 }
 
-/// Built-in anime servers for [a]: Atlas queries AnimeWorld only (sub ITA + ITA dub).
-List<AnimeServer> animeServersFor(Anime a) => animeServers;
+/// Anime servers for [a]: built-in AnimeWorld (sub ITA + ITA dub) followed by any enabled
+/// Mangayomi-compatible JS extensions installed from the user's Anime Repositories.
+List<AnimeServer> animeServersFor(Anime a) => [
+      ...animeServers,
+      for (final ext in AnimeRepos.activeServers())
+        if (!ext.adult || a.isAdult) ext,
+    ];
 
 const animeServers = [
   AnimeServer('AnimeWorld', _animeWorldSub, note: 'Audio giapponese · sub ITA'),
@@ -79,25 +85,20 @@ StreamSource _source(String server, String url, String referer, String origin, {
       qualities: qualities,
     );
 
-// ── AnimeWorld ──
-//
-// animeworld.ac, in Italian: Japanese audio with Italian subtitles burnt in, and the Italian dub
-// as its own entry. Found through the site's own search API, which carries each entry's AniList
-// id, so the match is exact. Plays the "AnimeWorld Server" (server 9): a straight MP4.
-// Ported from MainKronos/AnimeWorld-API (the cookie check, the csrf token and the endpoints).
+// ── AnimeWorld (resilient domain failover + 3-tier AniList / MAL / fuzzy-title matching) ──
 
 abstract final class _AnimeWorld {
-  /// The site moves to a new domain from time to time; this is the one in use.
-  static const base = 'https://www.animeworld.ac';
+  static const _domains = ['https://www.animeworld.ac', 'https://www.animeworld.so'];
+  static String _base = _domains.first;
   static final _cookies = <String, String>{};
   static String? _csrf;
   static Future<void>? _starting;
-  static final _paths = <String, Future<String?>>{}; // "<anilist id>/<dub>" -> /play/<link>.<id>
+  static final _paths = <String, String>{}; // "<anilist id>/<dub>" -> /play/<link>.<id>
 
   static Map<String, String> _headers({bool api = false}) => {
     'User-Agent': _ua,
     'Accept-Language': 'it-IT,it;q=0.9',
-    'Referer': '$base/',
+    'Referer': '$_base/',
     if (_cookies.isNotEmpty) 'Cookie': _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
     if (api) ...{'Accept': 'application/json, text/javascript, */*; q=0.01', 'X-Requested-With': 'XMLHttpRequest', 'csrf-token': ?_csrf},
   };
@@ -112,22 +113,27 @@ abstract final class _AnimeWorld {
     }
   }
 
-  /// The home page: the cookie its check script sets, then the csrf token the API wants.
+  /// Handshake with home page: solves SecurityAW cookie script, grabs csrf-token, fails over across domains.
   static Future<void> _start() async {
     final cookieRe = RegExp(r'document\.cookie\s*=\s*"(.+?)=(.+?)(\s*;\s*path=.+?)?"\s*;');
     final csrfRe = RegExp(r'<meta[^>]*id="csrf-token"[^>]*content="([^"]*)"');
-    for (var i = 0; i < 3; i++) {
-      final r = await netClient.get(Uri.parse('$base/'), headers: _headers()).timeout(const Duration(seconds: 12));
-      _keepCookies(r);
-      final body = utf8.decode(r.bodyBytes, allowMalformed: true);
-      final c = cookieRe.firstMatch(body);
-      if (c != null && _cookies[c.group(1)!] != c.group(2)) {
-        _cookies[c.group(1)!] = c.group(2)!;
-        continue;
-      }
-      final t = csrfRe.firstMatch(body);
-      if (t != null) _csrf = t.group(1);
-      return;
+    for (final domain in [_base, ..._domains.where((d) => d != _base)]) {
+      _base = domain;
+      try {
+        for (var i = 0; i < 3; i++) {
+          final r = await netClient.get(Uri.parse('$_base/'), headers: _headers()).timeout(const Duration(seconds: 12));
+          _keepCookies(r);
+          final body = utf8.decode(r.bodyBytes, allowMalformed: true);
+          final c = cookieRe.firstMatch(body);
+          if (c != null && _cookies[c.group(1)!] != c.group(2)) {
+            _cookies[c.group(1)!] = c.group(2)!;
+            continue;
+          }
+          final t = csrfRe.firstMatch(body);
+          if (t != null) _csrf = t.group(1);
+          if (r.statusCode == 200) return;
+        }
+      } catch (_) {}
     }
   }
 
@@ -138,12 +144,12 @@ abstract final class _AnimeWorld {
 
   static Future<String> _page(String path) async {
     await _ready();
-    var r = await netClient.get(Uri.parse('$base$path'), headers: _headers()).timeout(const Duration(seconds: 12));
+    var r = await netClient.get(Uri.parse('$_base$path'), headers: _headers()).timeout(const Duration(seconds: 12));
     _keepCookies(r);
     var body = utf8.decode(r.bodyBytes, allowMalformed: true);
     if (body.contains('document.cookie') && !body.contains('li class="episode')) {
       await _ready(again: true);
-      r = await netClient.get(Uri.parse('$base$path'), headers: _headers()).timeout(const Duration(seconds: 12));
+      r = await netClient.get(Uri.parse('$_base$path'), headers: _headers()).timeout(const Duration(seconds: 12));
       _keepCookies(r);
       body = utf8.decode(r.bodyBytes, allowMalformed: true);
     }
@@ -154,8 +160,8 @@ abstract final class _AnimeWorld {
   static Future<Map<String, dynamic>> _api(String path, {bool post = false}) async {
     await _ready();
     Future<http.Response> ask() => (post
-            ? netClient.post(Uri.parse('$base$path'), headers: _headers(api: true))
-            : netClient.get(Uri.parse('$base$path'), headers: _headers(api: true)))
+            ? netClient.post(Uri.parse('$_base$path'), headers: _headers(api: true))
+            : netClient.get(Uri.parse('$_base$path'), headers: _headers(api: true)))
         .timeout(const Duration(seconds: 12));
     var r = await ask();
     _keepCookies(r);
@@ -168,44 +174,131 @@ abstract final class _AnimeWorld {
     return json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
-  /// The page of [a] on AnimeWorld (the dub's own entry when [dub]), by its AniList id.
-  static Future<String?> _path(Anime a, bool dub) => _paths['${a.id}/$dub'] ??= (() async {
-    final words = <String>{
-      for (final t in [a.romaji, a.english, ...a.synonyms]) if (t.trim().isNotEmpty) t.trim(),
-    };
-    for (final q in words.take(3)) {
-      final d = await _api('/api/search/v2?keyword=${Uri.encodeQueryComponent(q)}', post: true);
-      for (final x in (d['animes'] as List? ?? const []).whereType<Map>()) {
-        final isDub = '${x['dub']}' != '0' && x['dub'] != false && x['dub'] != null;
-        if ('${x['anilistId']}' == '${a.id}' && isDub == dub && x['link'] != null && x['identifier'] != null) {
-          return '/play/${x['link']}.${x['identifier']}';
+  static List<String> _searchTerms(Anime a) {
+    final out = <String>[];
+    void add(String s) {
+      final v = s.trim();
+      if (v.length >= 2 && !out.contains(v)) out.add(v);
+    }
+
+    for (final raw in [a.romaji, a.english, ...a.synonyms]) {
+      add(raw);
+      final cleaned = raw
+          .replaceAll(RegExp(r'\s*[:\-–—].+$'), '')
+          .replaceAll(RegExp(r'\s*\(.+?\)\s*'), ' ')
+          .replaceAll(RegExp(r'\b(season|part|cour)\s*\d+\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\b\d+(st|nd|rd|th)\s+season\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      add(cleaned);
+    }
+    return out.take(5).toList();
+  }
+
+  static Set<String> _words(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').split(' ').where((w) => w.length > 1 || RegExp(r'\d').hasMatch(w)).toSet();
+
+  static double _similarity(String a, String b) {
+    final wa = _words(a), wb = _words(b);
+    final u = wa.union(wb).length;
+    return u == 0 ? 0.0 : wa.intersection(wb).length / u;
+  }
+
+  /// Finds the AnimeWorld page path for [a] (3 tiers: AniList ID → MAL ID → fuzzy title + year).
+  static Future<String?> _path(Anime a, bool dub) async {
+    final key = '${a.id}/$dub';
+    final cached = _paths[key];
+    if (cached != null) return cached;
+
+    final candidates = <Map>[];
+    final seen = <String>{};
+
+    for (final q in _searchTerms(a)) {
+      try {
+        final d = await _api('/api/search/v2?keyword=${Uri.encodeQueryComponent(q)}', post: true);
+        for (final x in (d['animes'] as List? ?? const []).whereType<Map>()) {
+          final isDub = '${x['dub']}' != '0' && x['dub'] != false && x['dub'] != null;
+          final link = x['link'] as String?;
+          final ident = x['identifier'] as String?;
+          if (link == null || ident == null) continue;
+
+          // Tier 1: Exact AniList ID match
+          if ('${x['anilistId']}' == '${a.id}' && isDub == dub) {
+            final p = '/play/$link.$ident';
+            _paths[key] = p;
+            return p;
+          }
+          // Tier 2: Exact MAL ID match
+          if (a.idMal != null && '${x['malId']}' == '${a.idMal}' && isDub == dub) {
+            final p = '/play/$link.$ident';
+            _paths[key] = p;
+            return p;
+          }
+          if (isDub == dub && seen.add('$link.$ident')) {
+            candidates.add(x);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Tier 3: Best fuzzy title (+ year) match among same-audio candidates
+    final refTitles = [a.romaji, a.english, ...a.synonyms].where((t) => t.trim().isNotEmpty).toList();
+    String? bestPath;
+    var bestScore = 0.58;
+    for (final x in candidates) {
+      final names = ['${x['name'] ?? ''}', '${x['jtitle'] ?? ''}'].where((s) => s.trim().isNotEmpty);
+      var s = 0.0;
+      for (final n in names) {
+        for (final r in refTitles) {
+          final sim = _similarity(n, r);
+          if (sim > s) s = sim;
         }
       }
+      if (a.year != null && int.tryParse('${x['year'] ?? ''}') == a.year) {
+        s += 0.12;
+      }
+      if (s > bestScore) {
+        bestScore = s;
+        bestPath = '/play/${x['link']}.${x['identifier']}';
+      }
     }
-    return null;
-  })().catchError((Object _) {
-    _paths.remove('${a.id}/$dub');
-    return null;
-  });
+
+    if (bestPath != null) _paths[key] = bestPath;
+    return bestPath;
+  }
 
   static Future<AnimeStream?> fetch(Anime a, int episode, {required bool dub}) async {
     final path = await _path(a, dub);
     if (path == null) return null;
     final doc = html_parser.parse(await _page(path));
-    // the AnimeWorld Server (9) gives a straight file; the others are embeds
-    final server = doc.querySelector('div.server[data-name="9"]') ??
-        doc.querySelectorAll('div[class*="server"]').where((e) => e.attributes['data-name'] == '9').firstOrNull;
-    if (server == null) return null;
-    final link = server
-        .querySelectorAll('li.episode > a')
-        .where((e) => num.tryParse(e.attributes['data-episode-num'] ?? '') == episode)
-        .firstOrNull;
-    final id = link?.attributes['data-id'];
-    if (id == null) return null;
-    final info = await _api('/api/episode/info?id=$id&alt=0');
-    final url = info['grabber'] as String?;
-    if (url == null || !url.startsWith('http')) return null;
-    return AnimeStream(_source(dub ? 'AnimeWorld ITA' : 'AnimeWorld', url, '$base/', base, audio: dub ? 'Italian' : null));
+
+    // Try AnimeWorld Server (9) first, then any other server exposing a direct grabber MP4
+    final servers = [
+      ...doc.querySelectorAll('div.server[data-name="9"]'),
+      ...doc.querySelectorAll('div[class*="server"]').where((e) => e.attributes['data-name'] != '9'),
+    ];
+
+    for (final server in servers) {
+      final links = server.querySelectorAll('li.episode > a');
+      if (links.isEmpty) continue;
+      final link = links.where((e) {
+            final epNum = num.tryParse(e.attributes['data-episode-num'] ?? '');
+            final altNum = num.tryParse(e.attributes['data-num'] ?? '');
+            final txtNum = num.tryParse(e.text.trim());
+            return epNum == episode || altNum == episode || txtNum == episode;
+          }).firstOrNull ??
+          (a.isMovie && episode == 1 && links.length == 1 ? links.first : null);
+      final id = link?.attributes['data-id'];
+      if (id == null) continue;
+      try {
+        final info = await _api('/api/episode/info?id=$id&alt=0');
+        final url = info['grabber'] as String?;
+        if (url != null && url.startsWith('http')) {
+          return AnimeStream(_source(dub ? 'AnimeWorld ITA' : 'AnimeWorld', url, '$_base/', _base, audio: dub ? 'Italian' : null));
+        }
+      } catch (_) {}
+    }
+    return null;
   }
 }
 

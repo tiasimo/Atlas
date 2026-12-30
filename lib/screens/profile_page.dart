@@ -2,6 +2,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/account_sync.dart';
 import '../data/addons.dart';
+import '../data/anime_repos.dart';
 import '../data/film_sources/film_sources.dart';
 import '../data/film_sources/source_settings.dart';
 import '../data/account.dart';
@@ -46,7 +47,7 @@ enum _Tab {
   party('Profilo Party', 'Come ti vedono tutti nel Party.', Icons.public_rounded),
   appearance('Aspetto', 'La luce d\'ambiente dietro ogni pagina, e cosa mostra la barra di navigazione.', Icons.palette_outlined),
   addons('Addon', 'Addon Stremio per sorgenti e sottotitoli.', Icons.extension_outlined),
-  sources('Sorgenti', 'Da dove partono film e serie, e in che ordine.', Icons.dns_outlined),
+  sources('Sorgenti', 'Repository Anime (Mangayomi JS), AnimeWorld e ordine delle sorgenti per film e serie.', Icons.dns_outlined),
   debrid('Debrid', 'Riproduci i torrent tramite un servizio debrid invece che peer to peer. Salvato su questo dispositivo.', Icons.cloud_download_outlined),
   playback('Riproduzione', 'Come si riproducono i video. Salvato su questo dispositivo.', Icons.play_circle_outline_rounded),
   subtitles('Lingue e sottotitoli', 'Lingue di audio e sottotitoli per film, serie TV e anime, e aspetto dei sottotitoli. Salvato su questo dispositivo.', Icons.closed_caption_outlined),
@@ -2765,10 +2766,15 @@ class _SourcesTab extends StatelessWidget {
         setFilmSourceOrder(next);
       }
 
-      return _Section(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AnimeReposSection(),
+          const SizedBox(height: 28),
+          _Section(
         title: 'Sorgenti per film e serie TV',
         subtitle: 'Quando parte un film o un episodio vengono interrogate dall\'alto in basso, e parte la prima che risponde. '
-            'Trascina una riga o usa le frecce per cambiare l\'ordine; spegnine una per saltarla. Gli anime hanno i loro server.',
+            'Trascina una riga o usa le frecce per cambiare l\'ordine; spegnine una per saltarla. Gli anime usano AnimeWorld e le estensioni qui sopra.',
         children: [
           ReorderableListView.builder(
             shrinkWrap: true,
@@ -2812,9 +2818,303 @@ class _SourcesTab extends StatelessWidget {
             ),
           ),
         ],
+          ),
+        ],
       );
     },
   );
+}
+
+/// Profile → Sorgenti: Built-in AnimeWorld status + Mangayomi-compatible JS Anime Repositories.
+/// Separate from Stremio Addons (which live untouched under Profile → Addon).
+class _AnimeReposSection extends StatefulWidget {
+  const _AnimeReposSection();
+
+  @override
+  State<_AnimeReposSection> createState() => _AnimeReposSectionState();
+}
+
+class _AnimeReposSectionState extends State<_AnimeReposSection> {
+  final _urlCtrl = TextEditingController();
+  String _langFilter = 'all';
+  String? _statusMsg;
+  bool _isErr = false;
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addUrl(String raw) async {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return;
+    setState(() {
+      _statusMsg = null;
+      _isErr = false;
+    });
+    try {
+      final count = await AnimeRepos.addRepo(trimmed);
+      if (!mounted) return;
+      _urlCtrl.clear();
+      setState(() {
+        _statusMsg = count > 0
+            ? 'Repository aggiunta: trovate $count estensioni anime JS.'
+            : 'Repository aggiunta, ma non contiene estensioni anime JS compatibili.';
+        _isErr = count == 0;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMsg = 'Impossibile leggere la repository: $e';
+        _isErr = true;
+      });
+    }
+  }
+
+  Future<void> _installExt(AnimeExtension ext) async {
+    try {
+      await AnimeRepos.install(ext);
+      if (!mounted) return;
+      showToast(
+        context,
+        Text('${ext.name} installata tra le sorgenti Anime', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        icon: Icons.check_circle_outline_rounded,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showToast(
+        context,
+        Text('Errore installazione ${ext.name}: $e', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        icon: Icons.error_outline_rounded,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([AnimeRepos.repos, AnimeRepos.catalog, AnimeRepos.installed, AnimeRepos.busy]),
+        builder: (context, _) {
+          final repos = AnimeRepos.repos.value;
+          final installed = AnimeRepos.installed.value;
+          final busy = AnimeRepos.busy.value;
+          final installedIds = {for (final e in installed) e.id};
+          final catalog = [
+            for (final e in AnimeRepos.catalog.value)
+              if (!installedIds.contains(e.id) &&
+                  (_langFilter == 'all' || e.lang.toLowerCase() == _langFilter))
+                e,
+          ];
+
+          return _Section(
+            title: 'Sorgenti e Repository Anime (Mangayomi JS)',
+            subtitle:
+                'AnimeWorld è sempre integrato come sorgente principale. Qui puoi incollare qualsiasi repository anime_index.json compatibile Mangayomi (JS) per aggiungere altre sorgenti anime senza toccare gli addon Stremio.',
+            children: [
+              // Built-in AnimeWorld indicator
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: Row(children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: VyseColors.accent.withValues(alpha: .16),
+                    ),
+                    child: Icon(Icons.play_circle_filled_rounded, size: 20, color: VyseColors.accent),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('AnimeWorld & AnimeWorld ITA', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text('Integrato · Sub ITA + Doppiaggio ITA · Match AniList/MAL/titolo',
+                          style: TextStyle(fontSize: 12, color: VyseColors.textDim)),
+                    ]),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: VyseColors.accent.withValues(alpha: .18),
+                    ),
+                    child: Text('ATTIVO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: VyseColors.accent)),
+                  ),
+                ]),
+              ),
+              Divider(height: 1, color: VyseColors.stroke),
+
+              // Add repository URL box
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _urlCtrl,
+                        enabled: !busy,
+                        onSubmitted: _addUrl,
+                        style: const TextStyle(fontSize: 13.5),
+                        decoration: InputDecoration(
+                          hintText: 'https://.../anime_index.json',
+                          hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 13),
+                          filled: true,
+                          fillColor: VyseColors.ink.withValues(alpha: .06),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: VyseColors.stroke)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: VyseColors.stroke)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: VyseColors.accent)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _SmallButton(
+                      label: busy ? 'Carico…' : 'Aggiungi',
+                      icon: Icons.add_link_rounded,
+                      primary: true,
+                      onTap: () {
+                        if (!busy) _addUrl(_urlCtrl.text);
+                      },
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    if (!repos.any((r) => r.url == AnimeRepos.suggestedRepoUrl))
+                      _SmallButton(
+                        label: 'Aggiungi repo community (Mallyd11)',
+                        icon: Icons.bolt_rounded,
+                        onTap: () {
+                          if (!busy) _addUrl(AnimeRepos.suggestedRepoUrl);
+                        },
+                      ),
+                    if (repos.isNotEmpty)
+                      _SmallButton(
+                        label: 'Aggiorna tutte',
+                        icon: Icons.refresh_rounded,
+                        onTap: () {
+                          if (!busy) AnimeRepos.refreshAll();
+                        },
+                      ),
+                  ]),
+                  if (_statusMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _statusMsg!,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _isErr ? _danger : VyseColors.accent),
+                    ),
+                  ],
+                ]),
+              ),
+
+              // Added repositories list
+              if (repos.isNotEmpty) ...[
+                Divider(height: 1, color: VyseColors.stroke),
+                for (final repo in repos)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(children: [
+                      Icon(Icons.inventory_2_outlined, size: 18, color: VyseColors.textDim),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(repo.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                          Text(
+                            repo.lastError != null
+                                ? 'Errore aggiornamento · ${repo.extensionCount} estensioni'
+                                : '${repo.extensionCount} estensioni JS disponibili',
+                            style: TextStyle(fontSize: 11.5, color: repo.lastError != null ? _danger : VyseColors.textFaint),
+                          ),
+                        ]),
+                      ),
+                      IconButton(
+                        tooltip: 'Rimuovi repository',
+                        icon: Icon(Icons.delete_outline_rounded, size: 19, color: VyseColors.textDim),
+                        onPressed: () => AnimeRepos.removeRepo(repo.url),
+                      ),
+                    ]),
+                  ),
+              ],
+
+              // Installed JS anime extensions
+              if (installed.isNotEmpty) ...[
+                Divider(height: 1, color: VyseColors.stroke),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                  child: Text('ESTENSIONI INSTALLATE (${installed.length})',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: VyseColors.accent)),
+                ),
+                for (final ext in installed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(ext.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                          Text('${ext.lang.toUpperCase()} · v${ext.version} · ${ext.baseUrl}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+                        ]),
+                      ),
+                      Switch(
+                        value: ext.enabled,
+                        onChanged: (v) => AnimeRepos.setEnabled(ext.id, v),
+                      ),
+                      IconButton(
+                        tooltip: 'Disinstalla',
+                        icon: Icon(Icons.close_rounded, size: 18, color: VyseColors.textDim),
+                        onPressed: () => AnimeRepos.uninstall(ext.id),
+                      ),
+                    ]),
+                  ),
+              ],
+
+              // Available extensions catalog from added repositories
+              if (AnimeRepos.catalog.value.isNotEmpty) ...[
+                Divider(height: 1, color: VyseColors.stroke),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text('DISPONIBILI DALLE REPOSITORY (${catalog.length})',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: VyseColors.textDim)),
+                    ),
+                    for (final code in const ['all', 'it', 'en'])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: FilterChipPill(
+                          label: code == 'all' ? 'Tutte' : code.toUpperCase(),
+                          selected: _langFilter == code,
+                          onTap: () => setState(() => _langFilter = code),
+                        ),
+                      ),
+                  ]),
+                ),
+                for (final ext in catalog.take(30))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(ext.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                          Text('${ext.lang.toUpperCase()} · v${ext.version}', style: TextStyle(fontSize: 11.5, color: VyseColors.textFaint)),
+                        ]),
+                      ),
+                      _SmallButton(
+                        label: 'Installa',
+                        icon: Icons.download_rounded,
+                        onTap: () {
+                          if (!busy) _installExt(ext);
+                        },
+                      ),
+                    ]),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          );
+        },
+      );
 }
 
 class _SourceRow extends StatelessWidget {

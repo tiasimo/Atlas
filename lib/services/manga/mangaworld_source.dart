@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
+import '../../data/net.dart';
 import '../../models/manga/manga.dart';
 import '../../models/manga/manga_chapter.dart';
 
@@ -15,7 +16,7 @@ class MangaWorldSource {
       'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
   static final _cookieRe = RegExp(r'document\.cookie="(MWCookie[^"]+)"');
 
-  final http.Client _client = http.Client();
+  final http.Client _client = netClient;
   String? _cookie; // the MWCookie the site asks for before showing its pages
 
   static bool owns(String id) => id.startsWith('mw:');
