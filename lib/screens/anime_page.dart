@@ -49,11 +49,6 @@ class _AnimePageState extends State<AnimePage> {
   bool _selecting = false;
   final _picked = <String, Media>{};
 
-  void _toggleSelectMode() => setState(() {
-        _selecting = !_selecting;
-        if (!_selecting) _picked.clear();
-      });
-
   void _togglePick(Anime a) => setState(() {
         final m = a.media;
         if (_picked.remove(m.key) == null) _picked[m.key] = m;
@@ -375,7 +370,20 @@ class _AnimePageState extends State<AnimePage> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(
+                    child: _SortBar(
+                      sort: _q.sort,
+                      searching: _q.search.trim().isNotEmpty,
+                      onChanged: (s) => _apply(_q.copyWith(sort: s)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
+                ]),
+                _ActiveFilters(query: _q, onChanged: _apply),
+                const SizedBox(height: 16),
                 // Atlas: the deck of the first anime, in the order the page is sorted by
                 if (_items.isNotEmpty && _q.search.trim().isEmpty) ...[
                   DeckHero(
@@ -399,23 +407,8 @@ class _AnimePageState extends State<AnimePage> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                 ],
-                Row(children: [
-                  Expanded(
-                    child: _SortBar(
-                      sort: _q.sort,
-                      searching: _q.search.trim().isNotEmpty,
-                      onChanged: (s) => _apply(_q.copyWith(sort: s)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  BatchSelectButton(active: _selecting, count: _picked.length, onTap: _toggleSelectMode),
-                  const SizedBox(width: 8),
-                  _FiltersButton(count: _q.activeFilters, onTap: ff == FormFactor.desktop ? _openFilterDrawer : _openFilterSheet),
-                ]),
-                _ActiveFilters(query: _q, onChanged: _apply),
-                const SizedBox(height: 16),
                 AnimatedOpacity(
                   opacity: _reloading ? 1 : 0,
                   duration: const Duration(milliseconds: 200),
@@ -826,32 +819,52 @@ class _FiltersButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
+        tooltip: 'Filtri',
         onTap: onTap,
-        builder: (context, hovered, pressed) => AnimatedScale(
-          scale: pressed ? .94 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
-              border: Border.all(color: VyseColors.stroke),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.tune_rounded, size: 16),
-              const SizedBox(width: 6),
-              const Text('Filtri', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              if (count > 0)
-                Container(
-                  margin: const EdgeInsets.only(left: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(10)),
-                  child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black)),
+        builder: (context, hovered, pressed) {
+          final active = count > 0;
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: pressed ? .92 : (tvFocus ? 1.10 : 1),
+            duration: const Duration(milliseconds: 120),
+            child: Stack(clipBehavior: Clip.none, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active || tvFocus
+                      ? VyseColors.accent.withValues(alpha: tvFocus ? .28 : .20)
+                      : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
+                  border: Border.all(
+                    color: tvFocus
+                        ? VyseColors.accent
+                        : (active ? VyseColors.accent.withValues(alpha: .65) : VyseColors.stroke),
+                    width: tvFocus ? 2.4 : 1,
+                  ),
+                ),
+                child: Icon(
+                  Icons.filter_list_rounded,
+                  size: 19,
+                  color: active || tvFocus ? VyseColors.text : VyseColors.textDim,
+                ),
+              ),
+              if (active)
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: VyseColors.accent, shape: BoxShape.circle),
+                    child: Text('$count', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.black)),
+                  ),
                 ),
             ]),
-          ),
-        ),
+          );
+        },
       );
 }
 

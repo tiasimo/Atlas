@@ -135,15 +135,22 @@ class _DeckHeroState extends State<DeckHero> {
   Widget _deckStack(double cardW, double cardH, double step, {required bool is3d}) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.slides[_i].onOpen,
-        onHorizontalDragStart: (_) => _auto?.cancel(),
+        onHorizontalDragStart: (_) {
+          _auto?.cancel();
+          _drag = 0;
+        },
         onHorizontalDragUpdate: (d) => _drag += d.delta.dx,
         onHorizontalDragEnd: (d) {
           final v = d.primaryVelocity ?? 0;
-          if (_drag < -36 || v < -280) {
+          if (_drag < -24 || v < -220) {
             _go(1);
-          } else if (_drag > 36 || v > 280) {
+          } else if (_drag > 24 || v > 220) {
             _go(-1);
           }
+          _drag = 0;
+          _schedule();
+        },
+        onHorizontalDragCancel: () {
           _drag = 0;
           _schedule();
         },
