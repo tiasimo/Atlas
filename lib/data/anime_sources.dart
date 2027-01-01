@@ -177,22 +177,42 @@ abstract final class _AnimeWorld {
   static List<String> _searchTerms(Anime a) {
     final out = <String>[];
     void add(String s) {
-      final v = s.trim();
+      final v = s.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (v.length >= 2 && !out.contains(v)) out.add(v);
     }
 
+    String? extractSeasonNum(String s) {
+      final m = RegExp(r'\b(?:season|stagione|part|parte|cour)\s*(\d+)\b', caseSensitive: false).firstMatch(s) ??
+          RegExp(r'\b(\d+)(?:st|nd|rd|th)\s+season\b', caseSensitive: false).firstMatch(s) ??
+          RegExp(r'\bS(\d+)\b').firstMatch(s);
+      if (m != null) return m.group(1);
+      if (RegExp(r'\bII\b').hasMatch(s)) return '2';
+      if (RegExp(r'\bIII\b').hasMatch(s)) return '3';
+      if (RegExp(r'\bIV\b').hasMatch(s)) return '4';
+      return null;
+    }
+
     for (final raw in [a.romaji, a.english, ...a.synonyms]) {
-      add(raw);
-      final cleaned = raw
+      final t = raw.trim();
+      if (t.isEmpty) continue;
+      final base = t
           .replaceAll(RegExp(r'\s*[:\-–—].+$'), '')
           .replaceAll(RegExp(r'\s*\(.+?\)\s*'), ' ')
-          .replaceAll(RegExp(r'\b(season|part|cour)\s*\d+\b', caseSensitive: false), '')
-          .replaceAll(RegExp(r'\b\d+(st|nd|rd|th)\s+season\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\b(?:season|stagione|part|parte|cour)\s*\d+\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\b\d+(?:st|nd|rd|th)\s+season\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\b(?:II|III|IV|S\d+)\b'), '')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      add(cleaned);
+      final seasonNum = extractSeasonNum(t);
+      // AnimeWorld names sequels "<Title> 2" (NOT "<Title> Season 2" / "2nd Season"), and
+      // /api/search/v2 caps results at 5 — putting "<base> <N>" first finds sequels immediately!
+      if (seasonNum != null && base.length >= 2) {
+        add('$base $seasonNum');
+      }
+      add(t);
+      if (base.length >= 2) add(base);
     }
-    return out.take(5).toList();
+    return out.take(6).toList();
   }
 
   static Set<String> _words(String s) =>
@@ -204,16 +224,59 @@ abstract final class _AnimeWorld {
     return u == 0 ? 0.0 : wa.intersection(wb).length / u;
   }
 
-  /// Finds the AnimeWorld page path for [a] (3 tiers: AniList ID → MAL ID → fuzzy title + year).
+  /// Fallback HTML search on `/search?keyword=...` (unlike `/api/search/v2`, not capped at 5 results).
+  /// Verifies the candidate page contains `anilist.co/anime/<id>` (or MAL id) so sequels never mismatch.
+  static Future<String?> _htmlSearchPath(Anime a, bool dub, List<String> terms) async {
+    final query = terms.lastWhere((t) => t.length >= 2, orElse: () => a.title);
+    try {
+      final html = await _page('/search?keyword=${Uri.encodeQueryComponent(query)}');
+      final doc = html_parser.parse(html);
+      final seen = <String>{};
+      final links = <({String path, String name, bool isDub})>[];
+      for (final el in doc.querySelectorAll('.film-list a.name')) {
+        final href = el.attributes['href'] ?? '';
+        if (!href.startsWith('/play/') || !seen.add(href)) continue;
+        final name = el.text.trim();
+        final isDub = name.contains('(ITA)') || href.contains('-ita.');
+        if (isDub == dub) links.add((path: href, name: name, isDub: isDub));
+      }
+      if (links.isEmpty) return null;
+
+      // Sort candidates by title similarity to the anime (including synthesized "<base> <N>" terms!)
+      double rank(String name) {
+        var best = 0.0;
+        for (final t in terms) {
+          final s = _similarity(name.replaceAll('(ITA)', ''), t);
+          if (s > best) best = s;
+        }
+        return best;
+      }
+
+      links.sort((x, y) => rank(y.name).compareTo(rank(x.name)));
+      for (final cand in links.take(5)) {
+        try {
+          final page = await _page(cand.path);
+          if (page.contains('anilist.co/anime/${a.id}') ||
+              (a.idMal != null && page.contains('myanimelist.net/anime/${a.idMal}'))) {
+            return cand.path;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Finds the AnimeWorld page path for [a] (AniList ID → MAL ID → HTML full-search verified by AniList ID → fuzzy title).
   static Future<String?> _path(Anime a, bool dub) async {
     final key = '${a.id}/$dub';
     final cached = _paths[key];
     if (cached != null) return cached;
 
+    final terms = _searchTerms(a);
     final candidates = <Map>[];
     final seen = <String>{};
 
-    for (final q in _searchTerms(a)) {
+    for (final q in terms) {
       try {
         final d = await _api('/api/search/v2?keyword=${Uri.encodeQueryComponent(q)}', post: true);
         for (final x in (d['animes'] as List? ?? const []).whereType<Map>()) {
@@ -241,10 +304,17 @@ abstract final class _AnimeWorld {
       } catch (_) {}
     }
 
-    // Tier 3: Best fuzzy title (+ year) match among same-audio candidates
-    final refTitles = [a.romaji, a.english, ...a.synonyms].where((t) => t.trim().isNotEmpty).toList();
+    // Tier 3: Full HTML /search fallback (uncapped, verified by exact AniList/MAL link on the page)
+    final htmlHit = await _htmlSearchPath(a, dub, terms);
+    if (htmlHit != null) {
+      _paths[key] = htmlHit;
+      return htmlHit;
+    }
+
+    // Tier 4: Best fuzzy title (+ year) match among same-audio candidates
+    final refTitles = [...terms, a.romaji, a.english, ...a.synonyms].where((t) => t.trim().isNotEmpty).toList();
     String? bestPath;
-    var bestScore = 0.58;
+    var bestScore = 0.62;
     for (final x in candidates) {
       final names = ['${x['name'] ?? ''}', '${x['jtitle'] ?? ''}'].where((s) => s.trim().isNotEmpty);
       var s = 0.0;
