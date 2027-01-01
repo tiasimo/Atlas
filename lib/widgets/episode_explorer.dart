@@ -286,7 +286,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                   onPlayEpisode: (ep) {
                     if (ep.upcoming) return;
                     if (widget.onPlay != null) {
-                      widget.onPlay!(ep.number);
+                      widget.onPlay!(ep);
                     } else if (widget.show != null && _season != null) {
                       openPlayer(
                         context,
