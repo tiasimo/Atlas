@@ -560,9 +560,19 @@ class _SearchField extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-        child: TextField(
+  Widget build(BuildContext context) {
+    if (isTvDevice) {
+      return TvTextField(
+        controller: controller,
+        focusNode: focus,
+        dialogTitle: 'Cerca anime',
+        hintText: 'Cerca anime per nome (inglese, romaji o giapponese)',
+        onChanged: onChanged,
+      );
+    }
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      child: TextField(
           controller: controller,
           focusNode: focus,
           onChanged: onChanged,
@@ -595,6 +605,7 @@ class _SearchField extends StatelessWidget {
           ),
         ),
       );
+  }
 }
 
 /// An anime's cover card: title, format, year and score on hover; the next episode or the
@@ -1044,8 +1055,10 @@ class _AnimeFiltersState extends State<_AnimeFilters> {
                 ? const <AnimeTag>[]
                 : tags.where((t) => !picked.contains(t.name) && (_adult || !t.adult) && (t.name.toLowerCase().contains(find) || t.category.toLowerCase().contains(find))).take(30).toList();
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TextField(
+              TvTextField(
                 controller: _tagSearch,
+                dialogTitle: 'Cerca un tag anime',
+                hintText: 'Cerca un tag: isekai, viaggi nel tempo, iyashikei…',
                 style: const TextStyle(fontSize: 13),
                 decoration: InputDecoration(
                   isDense: true,

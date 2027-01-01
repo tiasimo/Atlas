@@ -98,34 +98,34 @@ class _HubPill extends StatelessWidget {
         builder: (context, hovered, pressed) {
           final tvFocus = isTvDevice && hovered;
           return AnimatedScale(
-            scale: pressed ? .95 : (tvFocus ? 1.06 : 1),
+            scale: pressed ? .95 : (tvFocus ? 1.08 : 1),
             duration: const Duration(milliseconds: 140),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                color: selected
-                    ? VyseColors.strong
-                    : (tvFocus
-                        ? VyseColors.accent.withValues(alpha: .22)
+                color: tvFocus
+                    ? VyseColors.accent
+                    : (selected
+                        ? VyseColors.strong
                         : (hovered ? VyseColors.ink.withValues(alpha: .08) : Colors.transparent)),
                 border: Border.all(
-                  color: tvFocus ? VyseColors.accent : Colors.transparent,
-                  width: tvFocus ? 2.2 : 1,
+                  color: tvFocus ? Colors.white : Colors.transparent,
+                  width: tvFocus ? 2.6 : 1,
                 ),
-                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .40), blurRadius: 14)] : null,
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .68), blurRadius: 20, spreadRadius: 1)] : null,
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 15, color: selected ? VyseColors.onStrong : (tvFocus ? VyseColors.text : VyseColors.textDim)),
+                Icon(icon, size: 15, color: tvFocus ? Colors.black : (selected ? VyseColors.onStrong : VyseColors.textDim)),
                 const SizedBox(width: 6),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: selected || tvFocus ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? VyseColors.onStrong : (tvFocus ? VyseColors.text : VyseColors.textDim),
+                    color: tvFocus ? Colors.black : (selected ? VyseColors.onStrong : VyseColors.textDim),
                   ),
                 ),
               ]),

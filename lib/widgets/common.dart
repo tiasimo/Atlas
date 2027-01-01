@@ -21,6 +21,7 @@ class Pressable extends StatefulWidget {
     this.focusNode,
     this.canRequestFocus = true,
     this.onFocusChange,
+    this.autoScrollHoriz = true,
   });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
@@ -30,6 +31,7 @@ class Pressable extends StatefulWidget {
   final FocusNode? focusNode;
   final bool canRequestFocus;
   final ValueChanged<bool>? onFocusChange;
+  final bool autoScrollHoriz;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -57,38 +59,51 @@ class _PressableState extends State<Pressable> {
 
   void _ensureVisibleOnTv() {
     if (!isTvDevice || !mounted) return;
-    final scrollable = Scrollable.maybeOf(context);
-    if (scrollable == null) return;
     final box = context.findRenderObject() as RenderBox?;
-    final vpBox = scrollable.context.findRenderObject() as RenderBox?;
-    if (box == null || vpBox == null || !box.hasSize || !vpBox.hasSize) return;
+    if (box == null || !box.hasSize) return;
 
-    final axis = scrollable.axisDirection;
-    final isHoriz = axis == AxisDirection.left || axis == AxisDirection.right;
-    final pos = box.localToGlobal(Offset.zero, ancestor: vpBox);
-    final itemStart = isHoriz ? pos.dx : pos.dy;
-    final itemEnd = itemStart + (isHoriz ? box.size.width : box.size.height);
-    final vpSize = isHoriz ? vpBox.size.width : vpBox.size.height;
-    const margin = 28.0;
+    // Check immediate scrollable (and if horizontal, also its outer vertical scrollable)
+    // using explicit alignment ONLY when actually near/outside the viewport edges —
+    // never push already-visible top items downward when pressing UP.
+    BuildContext? cursor = context;
+    ScrollableState? prev;
+    for (var depth = 0; depth < 2 && cursor != null; depth++) {
+      final scrollable = Scrollable.maybeOf(cursor);
+      if (scrollable == null || scrollable == prev) break;
+      prev = scrollable;
+      final vpBox = scrollable.context.findRenderObject() as RenderBox?;
+      if (vpBox != null && vpBox.hasSize) {
+        final axis = scrollable.axisDirection;
+        final isHoriz = axis == AxisDirection.left || axis == AxisDirection.right;
+        if (!isHoriz || widget.autoScrollHoriz) {
+          final pos = box.localToGlobal(Offset.zero, ancestor: vpBox);
+          final itemStart = isHoriz ? pos.dx : pos.dy;
+          final itemEnd = itemStart + (isHoriz ? box.size.width : box.size.height);
+          final vpSize = isHoriz ? vpBox.size.width : vpBox.size.height;
+          final leadMargin = isHoriz ? 36.0 : 28.0;
+          final trailMargin = isHoriz ? 36.0 : 28.0;
 
-    // Only scroll when the focused item is actually near or outside the viewport edge —
-    // never push already-visible top items downward when pressing UP!
-    if (itemStart < margin) {
-      Scrollable.ensureVisible(
-        context,
-        duration: const Duration(milliseconds: 190),
-        curve: Curves.easeOutCubic,
-        alignment: 0.10,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
-    } else if (itemEnd > vpSize - margin) {
-      Scrollable.ensureVisible(
-        context,
-        duration: const Duration(milliseconds: 190),
-        curve: Curves.easeOutCubic,
-        alignment: 0.86,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
+          if (itemStart < leadMargin) {
+            scrollable.position.ensureVisible(
+              box,
+              duration: const Duration(milliseconds: 190),
+              curve: Curves.easeOutCubic,
+              alignment: isHoriz ? 0.16 : 0.12,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+            );
+          } else if (itemEnd > vpSize - trailMargin) {
+            scrollable.position.ensureVisible(
+              box,
+              duration: const Duration(milliseconds: 190),
+              curve: Curves.easeOutCubic,
+              alignment: isHoriz ? 0.84 : 0.86,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+            );
+          }
+        }
+        if (!isHoriz) break;
+      }
+      cursor = scrollable.context;
     }
   }
 
@@ -648,22 +663,22 @@ class TvTextField extends StatelessWidget {
                       onSubmitted?.call(clean);
                     },
               builder: (context, hovered, pressed) => AnimatedScale(
-                scale: pressed ? .97 : (hovered ? 1.02 : 1),
+                scale: pressed ? .97 : (hovered ? 1.03 : 1),
                 duration: const Duration(milliseconds: 140),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: hovered ? VyseColors.accent.withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
+                    borderRadius: BorderRadius.circular(14),
+                    color: hovered ? VyseColors.accent : VyseColors.ink.withValues(alpha: .08),
                     border: Border.all(
-                      color: hovered ? VyseColors.accent : (errorText != null ? const Color(0xFFF26B6B) : VyseColors.stroke),
-                      width: hovered ? 2.6 : 1.2,
+                      color: hovered ? Colors.white : (errorText != null ? const Color(0xFFF26B6B) : VyseColors.stroke),
+                      width: hovered ? 2.8 : 1.2,
                     ),
-                    boxShadow: hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .40), blurRadius: 16)] : null,
+                    boxShadow: hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .65), blurRadius: 20, spreadRadius: 1)] : null,
                   ),
                   child: Row(children: [
-                    Icon(Icons.keyboard_rounded, size: 18, color: hovered ? VyseColors.accent : VyseColors.textDim),
+                    Icon(Icons.search_rounded, size: 18, color: hovered ? Colors.black : VyseColors.textDim),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -671,14 +686,24 @@ class TvTextField extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: raw.isEmpty ? FontWeight.w500 : FontWeight.w700,
-                          color: raw.isEmpty ? VyseColors.textFaint : VyseColors.text,
+                          fontSize: 13.5,
+                          fontWeight: hovered || raw.isNotEmpty ? FontWeight.w800 : FontWeight.w500,
+                          color: hovered ? Colors.black : (raw.isEmpty ? VyseColors.textFaint : VyseColors.text),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text('OK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: hovered ? VyseColors.accent : VyseColors.textFaint)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        color: hovered ? Colors.black.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: .10),
+                      ),
+                      child: Text(
+                        'OK',
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: hovered ? Colors.black : VyseColors.textDim),
+                      ),
+                    ),
                   ]),
                 ),
               ),

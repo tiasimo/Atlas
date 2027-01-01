@@ -464,26 +464,33 @@ class _PickButton extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: 'Scegli qualcosa dalla tua lista',
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .95 : (hovered ? 1.03 : 1),
-      duration: const Duration(milliseconds: 140),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: compact ? 9 : 11),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          color: hovered ? VyseColors.strong : VyseColors.ink.withValues(alpha: .92),
-          boxShadow: [if (hovered) BoxShadow(color: VyseColors.ink.withValues(alpha: .25), blurRadius: 18)],
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .95 : (tvFocus ? 1.08 : (hovered ? 1.03 : 1)),
+        duration: const Duration(milliseconds: 140),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: compact ? 9 : 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: tvFocus ? VyseColors.accent : (hovered ? VyseColors.strong : VyseColors.ink.withValues(alpha: .92)),
+            border: tvFocus ? Border.all(color: Colors.white, width: 2.8) : null,
+            boxShadow: [
+              if (tvFocus) BoxShadow(color: VyseColors.accent.withValues(alpha: .68), blurRadius: 22, spreadRadius: 1)
+              else if (hovered) BoxShadow(color: VyseColors.ink.withValues(alpha: .25), blurRadius: 18),
+            ],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.casino_rounded, size: 18, color: tvFocus ? Colors.black : VyseColors.onStrong),
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              Text("Indeciso?", style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black : VyseColors.onStrong)),
+            ],
+          ]),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.casino_rounded, size: 18, color: VyseColors.onStrong),
-          if (!compact) ...[
-            const SizedBox(width: 8),
-            Text("Indeciso?", style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: VyseColors.onStrong)),
-          ],
-        ]),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -522,30 +529,44 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final searchBox = SizedBox(
-      height: 40,
-      child: TextField(
-        controller: search,
-        style: const TextStyle(fontSize: 13.5),
-        cursorColor: VyseColors.accent,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: 'Cerca nella tua lista',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
-          prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
-          suffixIcon: search.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim),
-                  onPressed: search.clear,
-                ),
-          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-          filled: true,
-          fillColor: VyseColors.ink.withValues(alpha: .06),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-        ),
-      ),
-    );
+    final searchBox = isTvDevice
+        ? Row(children: [
+            Expanded(
+              child: TvTextField(
+                controller: search,
+                dialogTitle: 'Cerca nella tua lista',
+                hintText: 'Cerca nella tua lista',
+              ),
+            ),
+            if (search.text.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              _RoundTool(icon: Icons.close_rounded, tooltip: 'Cancella ricerca', onTap: search.clear),
+            ],
+          ])
+        : SizedBox(
+            height: 40,
+            child: TextField(
+              controller: search,
+              style: const TextStyle(fontSize: 13.5),
+              cursorColor: VyseColors.accent,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Cerca nella tua lista',
+                hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+                prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim),
+                        onPressed: search.clear,
+                      ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                filled: true,
+                fillColor: VyseColors.ink.withValues(alpha: .06),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+              ),
+            ),
+          );
     final tools = Row(mainAxisSize: MainAxisSize.min, children: [
       _SortMenu(sort: sort, onSort: onSort, compact: phone),
       const SizedBox(width: 6),
@@ -614,21 +635,34 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: selected ? LinearGradient(colors: [VyseColors.accent.withValues(alpha: .24), VyseColors.accent.withValues(alpha: .08)]) : null,
-        color: selected ? null : VyseColors.ink.withValues(alpha: hovered ? .09 : .05),
-        border: Border.all(color: selected ? VyseColors.accent.withValues(alpha: .45) : Colors.transparent),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.strong : VyseColors.textDim)),
-        const SizedBox(width: 6),
-        Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textFaint)),
-      ]),
-    ),
+    builder: (context, hovered, _) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: tvFocus ? 1.07 : 1,
+        duration: const Duration(milliseconds: 130),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: !tvFocus && selected
+                ? LinearGradient(colors: [VyseColors.accent.withValues(alpha: .24), VyseColors.accent.withValues(alpha: .08)])
+                : null,
+            color: tvFocus ? VyseColors.accent : (selected ? null : VyseColors.ink.withValues(alpha: hovered ? .09 : .05)),
+            border: Border.all(
+              color: tvFocus ? Colors.white : (selected ? VyseColors.accent.withValues(alpha: .45) : Colors.transparent),
+              width: tvFocus ? 2.6 : 1,
+            ),
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .62), blurRadius: 16)] : null,
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black : (selected ? VyseColors.strong : VyseColors.textDim))),
+            const SizedBox(width: 6),
+            Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black87 : (selected ? VyseColors.accent : VyseColors.textFaint))),
+          ]),
+        ),
+      );
+    },
   );
 }
 
@@ -642,16 +676,25 @@ class _RoundTool extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip,
     onTap: onTap,
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06),
-      ),
-      child: Icon(icon, size: 19, color: VyseColors.text),
-    ),
+    builder: (context, hovered, _) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: tvFocus ? 1.12 : 1,
+        duration: const Duration(milliseconds: 130),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .12 : .06),
+            border: tvFocus ? Border.all(color: Colors.white, width: 2.6) : null,
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .65), blurRadius: 16)] : null,
+          ),
+          child: Icon(icon, size: 19, color: tvFocus ? Colors.black : VyseColors.text),
+        ),
+      );
+    },
   );
 }
 
@@ -670,15 +713,19 @@ class _ViewToggle extends StatelessWidget {
         Pressable(
           tooltip: tip,
           onTap: () => onGrid(g),
-          builder: (context, hovered, _) => AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 36,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(17),
-              color: grid == g ? VyseColors.ink.withValues(alpha: .16) : Colors.transparent,
-            ),
-            child: Icon(icon, size: 17, color: grid == g ? VyseColors.strong : VyseColors.textDim),
-          ),
+          builder: (context, hovered, _) {
+            final tvFocus = isTvDevice && hovered;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 36,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(17),
+                color: tvFocus ? VyseColors.accent : (grid == g ? VyseColors.ink.withValues(alpha: .16) : Colors.transparent),
+                border: tvFocus ? Border.all(color: Colors.white, width: 2.2) : null,
+              ),
+              child: Icon(icon, size: 17, color: tvFocus ? Colors.black : (grid == g ? VyseColors.strong : VyseColors.textDim)),
+            );
+          },
         ),
     ]),
   );
@@ -714,21 +761,33 @@ class _SortMenu extends StatelessWidget {
     builder: (context, controller, _) => Pressable(
       tooltip: 'Ordina',
       onTap: () => controller.isOpen ? controller.close() : controller.open(),
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 40,
-        padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 14),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: VyseColors.ink.withValues(alpha: hovered ? .12 : .06)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(sort.icon, size: 17),
-          if (!compact) ...[
-            const SizedBox(width: 7),
-            Text(sort.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 2),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: VyseColors.textDim),
-          ],
-        ]),
-      ),
+      builder: (context, hovered, _) {
+        final tvFocus = isTvDevice && hovered;
+        return AnimatedScale(
+          scale: tvFocus ? 1.07 : 1,
+          duration: const Duration(milliseconds: 130),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 40,
+            padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .12 : .06),
+              border: tvFocus ? Border.all(color: Colors.white, width: 2.6) : null,
+              boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .62), blurRadius: 16)] : null,
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(sort.icon, size: 17, color: tvFocus ? Colors.black : VyseColors.text),
+              if (!compact) ...[
+                const SizedBox(width: 7),
+                Text(sort.label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black : VyseColors.text)),
+                const SizedBox(width: 2),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: tvFocus ? Colors.black : VyseColors.textDim),
+              ],
+            ]),
+          ),
+        );
+      },
     ),
   );
 }

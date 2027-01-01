@@ -73,7 +73,7 @@ class _DetailsPageState extends State<DetailsPage> {
     final inset = Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
 
-    return Focus(
+    return FocusScope(
       autofocus: true,
       onKeyEvent: _onKey,
       child: Listener(

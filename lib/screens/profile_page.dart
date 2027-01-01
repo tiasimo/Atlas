@@ -2332,9 +2332,11 @@ class _FontDialogState extends State<_FontDialog> {
             children: [
               const Text('Carattere dei sottotitoli', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
-              TextField(
+              TvTextField(
                 controller: _search,
-                autofocus: true,
+                dialogTitle: 'Cerca caratteri',
+                hintText: 'Cerca caratteri',
+                autofocus: !isTvDevice,
                 onChanged: (_) => setState(() {}),
                 style: const TextStyle(fontSize: 14),
                 decoration: InputDecoration(
@@ -2611,14 +2613,16 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             style: TextStyle(color: VyseColors.textDim, height: 1.35),
           ),
           const SizedBox(height: 16),
-          TextField(
+          TvTextField(
             controller: _password,
+            dialogTitle: 'Inserisci la tua password',
+            hintText: 'La tua password',
+            errorText: _error,
             obscureText: true,
-            autofocus: true,
+            autofocus: !isTvDevice,
             enabled: !_busy,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _delete(),
-            cursorColor: VyseColors.accent,
             decoration: InputDecoration(
               hintText: 'La tua password',
               hintStyle: TextStyle(color: VyseColors.textFaint, fontSize: 14),

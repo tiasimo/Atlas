@@ -41,10 +41,12 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _text.addListener(_onTyped);
-    // Land with the cursor ready, once the page transition has settled.
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) _focus.requestFocus();
-    });
+    // Land with the cursor ready, once the page transition has settled (skip on Android TV so Gboard doesn't auto-trap focus).
+    if (!isTvDevice) {
+      Future.delayed(const Duration(milliseconds: 350), () {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override
@@ -299,6 +301,37 @@ class _SearchBarState extends State<_SearchBar> {
     final phone = Layout.isPhone(context);
     final hasText = widget.controller.text.isNotEmpty;
 
+    if (isTvDevice) {
+      return Row(children: [
+        Expanded(
+          child: TvTextField(
+            controller: widget.controller,
+            focusNode: widget.focus,
+            dialogTitle: 'Cerca film, serie o anime',
+            hintText: 'Premi OK per cercare film, serie, anime o incollare un link',
+            onSubmitted: widget.onSubmit,
+          ),
+        ),
+        if (hasText) ...[
+          const SizedBox(width: 10),
+          Pressable(
+            onTap: widget.onClear,
+            tooltip: 'Cancella',
+            builder: (context, hovered, _) => AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: hovered ? VyseColors.accent : VyseColors.ink.withValues(alpha: .12),
+                border: hovered ? Border.all(color: Colors.white, width: 2.6) : null,
+              ),
+              child: Icon(Icons.close_rounded, size: 20, color: hovered ? Colors.black : VyseColors.text),
+            ),
+          ),
+        ],
+      ]);
+    }
     return MouseRegion(
       cursor: SystemMouseCursors.text,
       onEnter: (_) => setState(() => _hovered = true),

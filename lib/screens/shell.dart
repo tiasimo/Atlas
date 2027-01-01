@@ -94,11 +94,13 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _focusPage() {
-    final prev = _pageScope.focusedChild;
-    if (prev != null && prev.canRequestFocus && prev.context != null) {
-      prev.requestFocus();
-      return;
+  void _focusPage({bool fromTop = false}) {
+    if (!fromTop) {
+      final prev = _pageScope.focusedChild;
+      if (prev != null && prev.canRequestFocus && prev.context != null) {
+        prev.requestFocus();
+        return;
+      }
     }
     final first = _pageScope.traversalDescendants
         .where((n) => n.canRequestFocus && !n.skipTraversal && n.context != null)
@@ -135,7 +137,8 @@ class _AppShellState extends State<AppShell> {
     if (ModalRoute.of(context)?.isCurrent == false) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown) {
-      _focusPage();
+      // Always start at the top of the page (e.g. Libreria sub-tabs: La mia lista / Cronologia / Download / Server)
+      _focusPage(fromTop: true);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {

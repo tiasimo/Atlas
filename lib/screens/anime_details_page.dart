@@ -87,7 +87,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage> {
     final inset = Layout.inset(context);
     final right = phone ? 16.0 : 40.0;
 
-    return Focus(
+    return FocusScope(
       autofocus: true,
       onKeyEvent: _onKey,
       child: Listener(
@@ -535,12 +535,31 @@ class _AnimeGenreChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: () => Navigator.of(context).push(ShellRoute(child: AnimePage(title: label, initial: AnimeQuery(genres: {label})))),
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: VyseColors.ink.withValues(alpha: hovered ? .16 : .08)),
-      child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
-    ),
+    builder: (context, hovered, _) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: tvFocus ? 1.07 : 1,
+        duration: const Duration(milliseconds: 130),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .16 : .08),
+            border: tvFocus ? Border.all(color: Colors.white, width: 2.2) : null,
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .55), blurRadius: 14)] : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: tvFocus ? FontWeight.w800 : FontWeight.w600,
+              color: tvFocus ? Colors.black : (hovered ? VyseColors.text : VyseColors.textDim),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -674,17 +693,21 @@ class _CharacterTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AnimatedScale(
-            scale: pressed ? .95 : (hovered ? 1.03 : 1),
-            duration: const Duration(milliseconds: 220),
+            scale: pressed ? .95 : (hovered ? (isTvDevice ? 1.07 : 1.03) : 1),
+            duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: const Duration(milliseconds: 160),
               width: 104,
               height: 140,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 color: VyseColors.surfaceHi,
-                border: Border.all(color: VyseColors.ink.withValues(alpha: hovered ? .4 : .06)),
+                border: Border.all(
+                  color: isTvDevice && hovered ? Colors.white : VyseColors.ink.withValues(alpha: hovered ? .4 : .06),
+                  width: isTvDevice && hovered ? 2.8 : 1,
+                ),
+                boxShadow: isTvDevice && hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .65), blurRadius: 20, spreadRadius: 1)] : null,
               ),
               clipBehavior: Clip.antiAlias,
               child: c.image == null
@@ -741,21 +764,30 @@ class _AudioToggle extends StatelessWidget {
       final ita = audio == 'Italian';
       Widget side(String label, bool on, VoidCallback pick) => Pressable(
         onTap: on ? () {} : pick,
-        builder: (context, hovered, _) => AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 13),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            color: on ? VyseColors.strong : VyseColors.ink.withValues(alpha: hovered ? .08 : 0),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(color: on ? VyseColors.onStrong : (hovered ? VyseColors.text : VyseColors.textDim), fontWeight: FontWeight.w700, fontSize: 13),
-          ),
-        ),
+        builder: (context, hovered, _) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOutCubic,
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              color: tvFocus ? VyseColors.accent : (on ? VyseColors.strong : VyseColors.ink.withValues(alpha: hovered ? .08 : 0)),
+              border: tvFocus ? Border.all(color: Colors.white, width: 2.2) : null,
+              boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .55), blurRadius: 12)] : null,
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: tvFocus ? Colors.black : (on ? VyseColors.onStrong : (hovered ? VyseColors.text : VyseColors.textDim)),
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+          );
+        },
       );
       return Tooltip(
         message: ita ? 'Doppiaggio italiano se c\'è' : dub ? 'Doppiaggio inglese se c\'è' : 'Audio giapponese con sottotitoli',

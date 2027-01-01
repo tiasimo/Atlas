@@ -281,52 +281,65 @@ class _Toolbar extends StatelessWidget {
             if (f == _Filter.all || (counts[f] ?? 0) > 0)
               Pressable(
                 onTap: () => onFilter(f),
-                builder: (context, hovered, _) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 170),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    color: f == filter ? VyseColors.ink.withValues(alpha: .14) : (hovered ? VyseColors.ink.withValues(alpha: .05) : Colors.transparent),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(
-                      f.label,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: f == filter ? VyseColors.strong : VyseColors.textDim),
+                builder: (context, hovered, _) {
+                  final tvFocus = isTvDevice && hovered;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: tvFocus
+                          ? VyseColors.accent
+                          : (f == filter ? VyseColors.ink.withValues(alpha: .14) : (hovered ? VyseColors.ink.withValues(alpha: .05) : Colors.transparent)),
+                      border: tvFocus ? Border.all(color: Colors.white, width: 2.4) : null,
+                      boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .6), blurRadius: 14)] : null,
                     ),
-                    if (f != _Filter.all) ...[
-                      const SizedBox(width: 6),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text(
-                        '${counts[f]}',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: f == filter ? VyseColors.accent : VyseColors.textFaint),
+                        f.label,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black : (f == filter ? VyseColors.strong : VyseColors.textDim)),
                       ),
-                    ],
-                  ]),
-                ),
+                      if (f != _Filter.all) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '${counts[f]}',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: tvFocus ? Colors.black87 : (f == filter ? VyseColors.accent : VyseColors.textFaint)),
+                        ),
+                      ],
+                    ]),
+                  );
+                },
               ),
         ]),
       ),
     );
-    final searchBox = SizedBox(
-      height: 44,
-      child: TextField(
-        controller: search,
-        style: const TextStyle(fontSize: 13.5),
-        cursorColor: VyseColors.accent,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: 'Cerca nella cronologia',
-          hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
-          prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
-          suffixIcon: search.text.isEmpty
-              ? null
-              : IconButton(icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim), onPressed: search.clear),
-          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-          filled: true,
-          fillColor: VyseColors.ink.withValues(alpha: .05),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-        ),
-      ),
-    );
+    final searchBox = isTvDevice
+        ? TvTextField(
+            controller: search,
+            dialogTitle: 'Cerca nella cronologia',
+            hintText: 'Cerca nella cronologia',
+          )
+        : SizedBox(
+            height: 44,
+            child: TextField(
+              controller: search,
+              style: const TextStyle(fontSize: 13.5),
+              cursorColor: VyseColors.accent,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Cerca nella cronologia',
+                hintStyle: TextStyle(fontSize: 13.5, color: VyseColors.textFaint),
+                prefixIcon: Icon(Icons.search_rounded, size: 19, color: VyseColors.textFaint),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : IconButton(icon: Icon(Icons.close_rounded, size: 17, color: VyseColors.textDim), onPressed: search.clear),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                filled: true,
+                fillColor: VyseColors.ink.withValues(alpha: .05),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          );
     if (phone) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [searchBox, const SizedBox(height: 10), segments]);
     }
