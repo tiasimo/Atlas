@@ -428,7 +428,9 @@ class _SmallButton extends StatelessWidget {
     builder: (context, hovered, pressed) {
       final tvFocus = isTvDevice && hovered;
       final ringColor = danger ? _danger : VyseColors.accent;
-      final fg = primary ? VyseColors.onStrong : (danger ? _danger : (tvFocus ? Colors.white : VyseColors.text));
+      final fg = tvFocus
+          ? Colors.black
+          : (primary ? VyseColors.onStrong : (danger ? _danger : VyseColors.text));
       return AnimatedScale(
         scale: pressed ? .95 : (tvFocus ? 1.07 : 1),
         duration: const Duration(milliseconds: 130),
@@ -437,16 +439,18 @@ class _SmallButton extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(icon == null ? 18 : 14, 11, 18, 11),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            color: primary
+            color: tvFocus
+                ? ringColor
+                : primary
                 ? (hovered ? VyseColors.strong : VyseColors.pick(0xFFF1F1F5, 0xFF1C1E28))
                 : danger
-                ? _danger.withValues(alpha: tvFocus ? .34 : (hovered ? .2 : .1))
-                : (tvFocus ? VyseColors.accent.withValues(alpha: .28) : VyseColors.ink.withValues(alpha: hovered ? .14 : .07)),
+                ? _danger.withValues(alpha: hovered ? .2 : .1)
+                : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
             border: Border.all(
-              color: tvFocus ? ringColor : Colors.transparent,
+              color: tvFocus ? Colors.white : Colors.transparent,
               width: tvFocus ? 2.6 : 1,
             ),
-            boxShadow: tvFocus ? [BoxShadow(color: ringColor.withValues(alpha: .52), blurRadius: 18)] : null,
+            boxShadow: tvFocus ? [BoxShadow(color: ringColor.withValues(alpha: .65), blurRadius: 22, spreadRadius: 1)] : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -481,11 +485,11 @@ class _SideItem extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered, pressed) {
         final tvFocus = isTvDevice && hovered;
-        final fg = danger
-            ? (tvFocus ? Colors.white : _danger)
-            : (selected || tvFocus ? VyseColors.text : VyseColors.textDim);
+        final fg = tvFocus
+            ? Colors.black
+            : (danger ? _danger : (selected ? VyseColors.text : VyseColors.textDim));
         return AnimatedScale(
-          scale: pressed ? .97 : (tvFocus ? 1.04 : 1),
+          scale: pressed ? .97 : (tvFocus ? 1.05 : 1),
           duration: const Duration(milliseconds: 140),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
@@ -494,18 +498,18 @@ class _SideItem extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               color: tvFocus
-                  ? accentCol.withValues(alpha: selected ? .36 : .26)
+                  ? accentCol
                   : selected
-                  ? (danger ? _danger.withValues(alpha: .16) : accentCol.withValues(alpha: .14))
+                  ? (danger ? _danger.withValues(alpha: .16) : accentCol.withValues(alpha: .16))
                   : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
               border: Border.all(
                 color: tvFocus
-                    ? accentCol
-                    : (selected ? accentCol.withValues(alpha: isTvDevice ? .55 : .25) : Colors.transparent),
-                width: tvFocus ? 2.6 : (selected ? 1.4 : 1),
+                    ? Colors.white
+                    : (selected ? accentCol.withValues(alpha: isTvDevice ? .65 : .25) : Colors.transparent),
+                width: tvFocus ? 2.8 : (selected ? 1.5 : 1),
               ),
               boxShadow: tvFocus
-                  ? [BoxShadow(color: accentCol.withValues(alpha: .48), blurRadius: 20, offset: const Offset(0, 4))]
+                  ? [BoxShadow(color: accentCol.withValues(alpha: .68), blurRadius: 24, spreadRadius: 1)]
                   : null,
             ),
             child: Row(
@@ -515,9 +519,9 @@ class _SideItem extends StatelessWidget {
                   width: selected || tvFocus ? 4 : 0,
                   height: selected ? 20 : (tvFocus ? 16 : 0),
                   margin: EdgeInsets.only(right: selected || tvFocus ? 10 : 0),
-                  decoration: BoxDecoration(color: accentCol, borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(color: tvFocus ? Colors.black : accentCol, borderRadius: BorderRadius.circular(3)),
                 ),
-                Icon(tab.icon, size: 20, color: tvFocus || selected ? accentCol : fg),
+                Icon(tab.icon, size: 20, color: tvFocus ? Colors.black : (selected ? accentCol : fg)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -526,13 +530,13 @@ class _SideItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14.5,
-                      fontWeight: selected || tvFocus ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: selected || tvFocus ? FontWeight.w900 : FontWeight.w600,
                       color: fg,
                     ),
                   ),
                 ),
                 if (selected || tvFocus)
-                  Icon(Icons.chevron_right_rounded, size: 18, color: tvFocus ? VyseColors.text : accentCol),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: tvFocus ? Colors.black : accentCol),
               ],
             ),
           ),

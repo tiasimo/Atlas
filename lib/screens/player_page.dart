@@ -446,6 +446,7 @@ class _PlayerPageState extends State<_PlayerView> {
   bool _chrome = true;
   bool _typing = false; // a text field has focus: keys are for it, not the player shortcuts
   final _keys = FocusNode(debugLabel: 'player');
+  final _playFocus = FocusNode(debugLabel: 'playerPlay');
 
   // ── touch: lock and swipe gestures ──
   static final _touch = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -708,6 +709,7 @@ class _PlayerPageState extends State<_PlayerView> {
     _reopenTimer?.cancel();
     FocusManager.instance.removeListener(_onFocusChange);
     _keys.dispose();
+    _playFocus.dispose();
     _lockTimer?.cancel();
     _hudTimer?.cancel();
     // give the screen its own brightness back
@@ -3259,9 +3261,18 @@ class _PlayerPageState extends State<_PlayerView> {
     // picture-in-picture: the small window shows the video and nothing else
     if (pz.Pip.active.value) return _pipView();
     return CallbackShortcuts(
-      // while typing (e.g. the sync panel's search), letters, space and arrows go to the text
+      // while typing (e.g. the sync panel's search), letters, space and arrows go to the text;
+      // on Android TV, D-Pad arrows and OK are handled cleanly in _onTvPlayerKey so HUD/menus stay navigable!
       bindings: _typing
           ? {const SingleActivator(LogicalKeyboardKey.escape): _keys.requestFocus}
+          : isTvDevice
+          ? {
+              const SingleActivator(LogicalKeyboardKey.mediaPlayPause): _togglePause,
+              const SingleActivator(LogicalKeyboardKey.mediaPause): _togglePause,
+              const SingleActivator(LogicalKeyboardKey.mediaPlay): _togglePause,
+              const SingleActivator(LogicalKeyboardKey.mediaFastForward): () => _seek(_position.value + Duration(seconds: AppSettings.seekSeconds.value)),
+              const SingleActivator(LogicalKeyboardKey.mediaRewind): () => _seek(_position.value - Duration(seconds: AppSettings.seekSeconds.value)),
+            }
           : {
         const SingleActivator(LogicalKeyboardKey.escape): _back,
         const SingleActivator(LogicalKeyboardKey.space): _togglePause,
@@ -3274,9 +3285,67 @@ class _PlayerPageState extends State<_PlayerView> {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _seek(_position.value - Duration(seconds: AppSettings.seekSeconds.value)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _seek(_position.value + Duration(seconds: AppSettings.seekSeconds.value)),
       },
-      child: Focus(
+      child: FocusScope(
+        autofocus: !widget.embedded,
+        onKeyEvent: (node, event) {
+          if (!isTvDevice || _typing || event is! KeyDownEvent) return KeyEventResult.ignored;
+          final k = event.logicalKey;
+          final overlayOpen = _chrome || _panel || _episodes || _sync;
+          if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack) {
+            if (_sync || _episodes) {
+              setState(() => _sync = _episodes = false);
+              _poke();
+              WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _playFocus.requestFocus() : null);
+              return KeyEventResult.handled;
+            }
+            if (_panel) {
+              setState(() => _panel = false);
+              _poke();
+              WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _playFocus.requestFocus() : null);
+              return KeyEventResult.handled;
+            }
+            if (_chrome) {
+              setState(() => _chrome = false);
+              return KeyEventResult.handled;
+            }
+            _back();
+            return KeyEventResult.handled;
+          }
+          if (!overlayOpen) {
+            if (k == LogicalKeyboardKey.arrowLeft) {
+              _seek(_position.value - Duration(seconds: AppSettings.seekSeconds.value));
+              _poke();
+              return KeyEventResult.handled;
+            }
+            if (k == LogicalKeyboardKey.arrowRight) {
+              _seek(_position.value + Duration(seconds: AppSettings.seekSeconds.value));
+              _poke();
+              return KeyEventResult.handled;
+            }
+            if (k == LogicalKeyboardKey.select ||
+                k == LogicalKeyboardKey.enter ||
+                k == LogicalKeyboardKey.accept ||
+                k == LogicalKeyboardKey.arrowUp ||
+                k == LogicalKeyboardKey.arrowDown) {
+              _poke();
+              WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _playFocus.requestFocus() : null);
+              return KeyEventResult.handled;
+            }
+          } else {
+            // Keep HUD visible while user navigates player controls / panels with D-Pad
+            if (k == LogicalKeyboardKey.arrowUp ||
+                k == LogicalKeyboardKey.arrowDown ||
+                k == LogicalKeyboardKey.arrowLeft ||
+                k == LogicalKeyboardKey.arrowRight) {
+              _poke();
+            }
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Focus(
         focusNode: _keys,
-        autofocus: !widget.embedded, // in the room, the chat box keeps the keyboard until you click the video
+        canRequestFocus: !isTvDevice,
+        autofocus: !widget.embedded && !isTvDevice, // in the room, the chat box keeps the keyboard until you click the video
         child: Material(
           // Transparent: the video is a native surface behind Flutter (see VyseVideo).
           color: Colors.transparent,
@@ -3449,6 +3518,7 @@ class _PlayerPageState extends State<_PlayerView> {
                             )
                           else
                             PlayerDock(
+                              playFocus: _playFocus,
                               paused: !_playing,
                               seekSeconds: AppSettings.seekSeconds.value,
                               volume: _volume,
@@ -3665,6 +3735,7 @@ class _PlayerPageState extends State<_PlayerView> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

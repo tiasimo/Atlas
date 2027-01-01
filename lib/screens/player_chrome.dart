@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/layout.dart' show isTvDevice;
 import '../core/theme.dart';
 import '../data/addons.dart' show Addon;
 import '../data/badges.dart' show SourceBadge;
@@ -402,6 +403,7 @@ class PlayerDock extends StatelessWidget {
     this.onNext,
     this.onFullscreen,
     this.fullscreen = false,
+    this.playFocus,
   });
   final bool paused;
   final int seekSeconds;
@@ -420,6 +422,7 @@ class PlayerDock extends StatelessWidget {
   final VoidCallback? onEpisodes;
   final VoidCallback? onNext;
   final VoidCallback? onFullscreen;
+  final FocusNode? playFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -469,7 +472,7 @@ class PlayerDock extends StatelessWidget {
                 children: [
                   if (mid) _Skip(icon: back, tooltip: 'Indietro ${seekSeconds}s', onTap: onBack),
                   const SizedBox(width: 10),
-                  PlayKey(paused: paused, onTap: onPause),
+                  PlayKey(paused: paused, onTap: onPause, focusNode: playFocus),
                   const SizedBox(width: 10),
                   if (mid) _Skip(icon: fwd, tooltip: 'Avanti ${seekSeconds}s', onTap: onForward),
                 ],
@@ -516,31 +519,44 @@ class PhoneTools extends StatelessWidget {
 
 /// Play / pause: a soft-cornered key rather than a circle.
 class PlayKey extends StatelessWidget {
-  const PlayKey({super.key, required this.paused, required this.onTap});
+  const PlayKey({super.key, required this.paused, required this.onTap, this.focusNode});
   final bool paused;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Pressable(
+    focusNode: focusNode,
     tooltip: 'Play / pausa (Spazio)',
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .92 : (hovered ? 1.05 : 1),
-      duration: const Duration(milliseconds: 120),
-      child: Container(
-        width: 54,
-        height: 54,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(17),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))],
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .92 : (tvFocus ? 1.12 : (hovered ? 1.05 : 1)),
+        duration: const Duration(milliseconds: 120),
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+            border: tvFocus ? Border.all(color: VyseColors.accent, width: 3.2) : null,
+            boxShadow: [
+              BoxShadow(
+                color: tvFocus ? VyseColors.accent.withValues(alpha: .72) : const Color(0x66000000),
+                blurRadius: tvFocus ? 24 : 18,
+                spreadRadius: tvFocus ? 2 : 0,
+                offset: Offset(0, tvFocus ? 0 : 6),
+              ),
+            ],
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 130),
+            child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, key: ValueKey(paused), size: 32, color: Colors.black),
+          ),
         ),
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 130),
-          child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, key: ValueKey(paused), size: 32, color: Colors.black),
-        ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -554,11 +570,25 @@ class _Skip extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip,
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .88 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: SizedBox.square(dimension: 46, child: Icon(icon, size: 29, color: hovered ? Colors.white : const Color(0xE6FFFFFF))),
-    ),
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .88 : (tvFocus ? 1.14 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: tvFocus ? VyseColors.accent.withValues(alpha: .32) : Colors.transparent,
+            border: Border.all(color: tvFocus ? VyseColors.accent : Colors.transparent, width: tvFocus ? 2.6 : 1),
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .55), blurRadius: 16)] : null,
+          ),
+          child: Icon(icon, size: 29, color: hovered ? Colors.white : const Color(0xE6FFFFFF)),
+        ),
+      );
+    },
   );
 }
 
@@ -589,30 +619,39 @@ class _Tool extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     tooltip: tooltip,
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedContainer(
-      duration: const Duration(milliseconds: 130),
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
-        color: Colors.white.withValues(alpha: pressed ? .2 : (hovered ? .13 : 0)),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(icon, size: 22, color: hovered || on ? Colors.white : const Color(0xD9FFFFFF)),
-          if (on)
-            Positioned(
-              bottom: 4,
-              child: Container(
-                width: 4,
-                height: 4,
-                decoration: BoxDecoration(color: VyseColors.accent, shape: BoxShape.circle),
-              ),
-            ),
-        ],
-      ),
-    ),
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .92 : (tvFocus ? 1.14 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 130),
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: tvFocus ? VyseColors.accent : Colors.white.withValues(alpha: pressed ? .2 : (hovered ? .13 : 0)),
+            border: Border.all(color: tvFocus ? Colors.white : Colors.transparent, width: tvFocus ? 2.4 : 1),
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .60), blurRadius: 16)] : null,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 22, color: tvFocus ? Colors.black : (hovered || on ? Colors.white : const Color(0xD9FFFFFF))),
+              if (on)
+                Positioned(
+                  bottom: 4,
+                  child: Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(color: tvFocus ? Colors.black : VyseColors.accent, shape: BoxShape.circle),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 

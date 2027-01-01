@@ -215,8 +215,8 @@ class OutlineCard extends StatelessWidget {
       onTap: onTap ?? () => comingSoon(context, label),
       onLongPress: onLongPress,
       builder: (context, hovered, pressed) => AnimatedScale(
-        scale: pressed ? .97 : (hovered && isTvDevice ? 1.045 : 1),
-        duration: const Duration(milliseconds: 160),
+        scale: pressed ? .97 : (hovered && isTvDevice ? 1.06 : 1),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -224,14 +224,14 @@ class OutlineCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(r),
             border: Border.all(
               color: hovered ? (isTvDevice ? VyseColors.accent : VyseColors.strong) : VyseColors.ink.withValues(alpha: .06),
-              width: hovered ? (isTvDevice ? 2.5 : 2) : 1,
+              width: hovered ? (isTvDevice ? 3.2 : 2) : 1,
             ),
           ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(r),
             color: VyseColors.surface,
             boxShadow: hovered && isTvDevice
-                ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .35), blurRadius: 22, offset: const Offset(0, 8))]
+                ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .65), blurRadius: 26, spreadRadius: 2)]
                 : null,
           ),
           clipBehavior: Clip.antiAlias,

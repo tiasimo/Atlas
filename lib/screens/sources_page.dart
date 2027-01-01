@@ -351,7 +351,7 @@ class _SourcesPageState extends State<SourcesPage> {
   void _openAddons() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfilePage(addons: true)));
 
   @override
-  Widget build(BuildContext context) => Focus(
+  Widget build(BuildContext context) => FocusScope(
     autofocus: true,
     onKeyEvent: (_, e) {
       if (e is KeyDownEvent && (e.logicalKey == LogicalKeyboardKey.escape || e.logicalKey == LogicalKeyboardKey.backspace)) {
@@ -700,10 +700,7 @@ class _SourcesPageState extends State<SourcesPage> {
               ? Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Center(
-                    child: TextButton(
-                      onPressed: _builtIn,
-                      child: Text('Riproduci invece con i server integrati', style: TextStyle(color: VyseColors.textDim, fontSize: 13)),
-                    ),
+                    child: _Secondary(label: 'Riproduci invece con i server integrati', onTap: _builtIn),
                   ),
                 )
               : _SourceRow(stream: list[i], phone: phone, playing: _isPlaying(list[i]), onTap: () => _play(list[i])),
@@ -1035,14 +1032,26 @@ class _SourceRow extends StatelessWidget {
           onPointerDown: (_) => prepare(),
           child: Pressable(
             onTap: onTap,
-            builder: (context, hovered, pressed) => AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              padding: EdgeInsets.fromLTRB(phone ? 14 : 18, 14, phone ? 14 : 16, 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: pressed ? VyseColors.pick(0x1FFFFFFF, 0x1F000000) : (hovered ? VyseColors.pick(0x14FFFFFF, 0x14000000) : const Color(0x0BFFFFFF)),
-                border: playing ? Border.all(color: VyseColors.accent.withValues(alpha: .55)) : null,
-              ),
+            builder: (context, hovered, pressed) {
+              final tvFocus = isTvDevice && hovered;
+              return AnimatedScale(
+                scale: pressed ? .98 : (tvFocus ? 1.02 : 1),
+                duration: const Duration(milliseconds: 130),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: EdgeInsets.fromLTRB(phone ? 14 : 18, 14, phone ? 14 : 16, 14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: pressed
+                        ? VyseColors.pick(0x1FFFFFFF, 0x1F000000)
+                        : (tvFocus
+                            ? VyseColors.accent.withValues(alpha: .26)
+                            : (hovered ? VyseColors.pick(0x14FFFFFF, 0x14000000) : const Color(0x0BFFFFFF))),
+                    border: tvFocus
+                        ? Border.all(color: VyseColors.accent, width: 2.8)
+                        : (playing ? Border.all(color: VyseColors.accent.withValues(alpha: .55)) : null),
+                    boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .50), blurRadius: 20)] : null,
+                  ),
               child: phone
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1096,7 +1105,9 @@ class _SourceRow extends StatelessWidget {
                         ),
                       ],
                     ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1233,27 +1244,35 @@ class _Primary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .97 : 1,
-      duration: const Duration(milliseconds: 100),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        height: 42,
-        padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: hovered ? VyseColors.pick(0xFFE6E7EE, 0xFF2A2D3B) : VyseColors.strong),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.play_arrow_rounded, size: 22, color: VyseColors.onStrong),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: VyseColors.onStrong),
-            ),
-          ],
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .97 : (tvFocus ? 1.07 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 44,
+          padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: hovered ? VyseColors.strong : VyseColors.pick(0xFFE6E7EE, 0xFF2A2D3B),
+            border: tvFocus ? Border.all(color: VyseColors.accent, width: 3) : null,
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .65), blurRadius: 22, spreadRadius: 2)] : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.play_arrow_rounded, size: 22, color: VyseColors.onStrong),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: VyseColors.onStrong),
+              ),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -1265,17 +1284,33 @@ class _Secondary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    builder: (context, hovered, pressed) => AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: VyseColors.ink.withValues(alpha: hovered ? .16 : .09),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-    ),
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .96 : (tvFocus ? 1.07 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: tvFocus ? VyseColors.accent : VyseColors.ink.withValues(alpha: hovered ? .16 : .10),
+            border: Border.all(color: tvFocus ? Colors.white : Colors.transparent, width: tvFocus ? 2.6 : 1),
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .62), blurRadius: 22)] : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: tvFocus ? Colors.black : VyseColors.text,
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 

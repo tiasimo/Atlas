@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/layout.dart' show isTvDevice;
 import '../core/theme.dart';
 import '../data/anime_sources.dart' show animeServers;
 import '../data/app_settings.dart';
@@ -456,24 +457,28 @@ class MenuRow extends StatelessWidget {
     final base = DefaultTextStyle.of(context).style;
     return Pressable(
       onTap: onTap,
-      builder: (context, hovered, pressed) => AnimatedScale(
-        scale: pressed ? .985 : 1,
-        duration: const Duration(milliseconds: 120),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: MenuInk.ease,
-          margin: const EdgeInsets.symmetric(vertical: 1),
-          padding: EdgeInsets.fromLTRB(hovered && !selected ? 16 : 13, short ? 10 : (tight ? 9 : 11), 12, short ? 10 : (tight ? 9 : 11)),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            color: selected ? null : (hovered ? MenuInk.hover : const Color(0x00FFFFFF)),
-            gradient: selected
-                ? LinearGradient(
-                    colors: [VyseColors.accent.withValues(alpha: .24), VyseColors.accent.withValues(alpha: .09), VyseColors.accent.withValues(alpha: .02)],
-                    stops: const [0, .6, 1],
-                  )
-                : null,
-          ),
+      builder: (context, hovered, pressed) {
+        final tvFocus = isTvDevice && hovered;
+        return AnimatedScale(
+          scale: pressed ? .985 : (tvFocus ? 1.02 : 1),
+          duration: const Duration(milliseconds: 120),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: MenuInk.ease,
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: EdgeInsets.fromLTRB(hovered && !selected ? 16 : 13, short ? 10 : (tight ? 9 : 11), 12, short ? 10 : (tight ? 9 : 11)),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              color: tvFocus ? VyseColors.accent.withValues(alpha: .30) : (selected ? null : (hovered ? MenuInk.hover : const Color(0x00FFFFFF))),
+              border: Border.all(color: tvFocus ? VyseColors.accent : Colors.transparent, width: tvFocus ? 2.4 : 1),
+              boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .45), blurRadius: 16)] : null,
+              gradient: selected && !tvFocus
+                  ? LinearGradient(
+                      colors: [VyseColors.accent.withValues(alpha: .24), VyseColors.accent.withValues(alpha: .09), VyseColors.accent.withValues(alpha: .02)],
+                      stops: const [0, .6, 1],
+                    )
+                  : null,
+            ),
           child: Row(
             children: [
               if (leading != null) ...[leading!, const SizedBox(width: 11)],
@@ -557,7 +562,8 @@ class MenuRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
+        );
+      },
     );
   }
 }

@@ -20,6 +20,7 @@ class Pressable extends StatefulWidget {
     this.tooltip,
     this.focusNode,
     this.canRequestFocus = true,
+    this.onFocusChange,
   });
 
   final Widget Function(BuildContext context, bool hovered, bool pressed) builder;
@@ -28,6 +29,7 @@ class Pressable extends StatefulWidget {
   final String? tooltip;
   final FocusNode? focusNode;
   final bool canRequestFocus;
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -53,6 +55,43 @@ class _PressableState extends State<Pressable> {
     return KeyEventResult.ignored;
   }
 
+  void _ensureVisibleOnTv() {
+    if (!isTvDevice || !mounted) return;
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final vpBox = scrollable.context.findRenderObject() as RenderBox?;
+    if (box == null || vpBox == null || !box.hasSize || !vpBox.hasSize) return;
+
+    final axis = scrollable.axisDirection;
+    final isHoriz = axis == AxisDirection.left || axis == AxisDirection.right;
+    final pos = box.localToGlobal(Offset.zero, ancestor: vpBox);
+    final itemStart = isHoriz ? pos.dx : pos.dy;
+    final itemEnd = itemStart + (isHoriz ? box.size.width : box.size.height);
+    final vpSize = isHoriz ? vpBox.size.width : vpBox.size.height;
+    const margin = 28.0;
+
+    // Only scroll when the focused item is actually near or outside the viewport edge —
+    // never push already-visible top items downward when pressing UP!
+    if (itemStart < margin) {
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeOutCubic,
+        alignment: 0.10,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    } else if (itemEnd > vpSize - margin) {
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeOutCubic,
+        alignment: 0.86,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = _hovered || _focused;
@@ -62,15 +101,8 @@ class _PressableState extends State<Pressable> {
       onFocusChange: (f) {
         if (f == _focused) return;
         setState(() => _focused = f);
-        if (f && isTvDevice && mounted && Scrollable.maybeOf(context) != null) {
-          Scrollable.ensureVisible(
-            context,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            alignment: 0.22,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-          );
-        }
+        widget.onFocusChange?.call(f);
+        if (f) _ensureVisibleOnTv();
       },
       onKeyEvent: _onKey,
       child: MouseRegion(

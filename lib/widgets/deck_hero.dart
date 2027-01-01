@@ -406,27 +406,28 @@ class _PrimaryPill extends StatelessWidget {
         builder: (context, hovered, pressed) {
           final tvFocus = isTvDevice && hovered;
           return AnimatedScale(
-            scale: pressed ? .96 : (tvFocus ? 1.06 : (hovered ? 1.03 : 1)),
+            scale: pressed ? .96 : (tvFocus ? 1.08 : (hovered ? 1.03 : 1)),
             duration: const Duration(milliseconds: 140),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               decoration: BoxDecoration(
-                color: VyseColors.strong,
+                color: tvFocus ? VyseColors.accent : VyseColors.strong,
                 borderRadius: BorderRadius.circular(999),
-                border: tvFocus ? Border.all(color: VyseColors.accent, width: 2.8) : null,
+                border: tvFocus ? Border.all(color: Colors.white, width: 3) : null,
                 boxShadow: [
                   BoxShadow(
                     color: (tvFocus ? VyseColors.accent : VyseColors.strong)
-                        .withValues(alpha: tvFocus ? .55 : (VyseColors.light ? .22 : (hovered ? .38 : .24))),
-                    blurRadius: tvFocus ? 26 : (hovered ? 28 : 20),
-                    offset: Offset(0, tvFocus ? 4 : 8),
+                        .withValues(alpha: tvFocus ? .72 : (VyseColors.light ? .22 : (hovered ? .38 : .24))),
+                    blurRadius: tvFocus ? 28 : (hovered ? 28 : 20),
+                    spreadRadius: tvFocus ? 2 : 0,
+                    offset: Offset(0, tvFocus ? 0 : 8),
                   ),
                 ],
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 19, color: VyseColors.onStrong),
+                Icon(icon, size: 19, color: tvFocus ? Colors.black : VyseColors.onStrong),
                 const SizedBox(width: 9),
-                Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: VyseColors.onStrong)),
+                Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: tvFocus ? Colors.black : VyseColors.onStrong)),
               ]),
             ),
           );

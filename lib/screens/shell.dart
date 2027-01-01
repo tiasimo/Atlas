@@ -640,16 +640,16 @@ class _CapsuleTab extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 color: tvFocus
-                    ? VyseColors.accent.withValues(alpha: active ? .34 : .22)
+                    ? VyseColors.accent
                     : active
-                        ? VyseColors.ink.withValues(alpha: VyseColors.light ? .12 : .18)
+                        ? VyseColors.ink.withValues(alpha: VyseColors.light ? .12 : .20)
                         : (hovered ? VyseColors.ink.withValues(alpha: .07) : Colors.transparent),
                 border: Border.all(
-                  color: tvFocus ? VyseColors.accent : Colors.transparent,
-                  width: tvFocus ? 2.2 : 1,
+                  color: tvFocus ? Colors.white : (active && isTvDevice ? VyseColors.accent.withValues(alpha: .65) : Colors.transparent),
+                  width: tvFocus ? 2.6 : 1.4,
                 ),
                 boxShadow: tvFocus
-                    ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 16)]
+                    ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .68), blurRadius: 22, spreadRadius: 1)]
                     : null,
               ),
               child: Text(
@@ -659,8 +659,8 @@ class _CapsuleTab extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13.5,
                   letterSpacing: -.1,
-                  fontWeight: active || tvFocus ? FontWeight.w800 : FontWeight.w600,
-                  color: active || hovered ? VyseColors.text : VyseColors.textDim,
+                  fontWeight: active || tvFocus ? FontWeight.w900 : FontWeight.w600,
+                  color: tvFocus ? Colors.black : (active || hovered ? VyseColors.text : VyseColors.textDim),
                 ),
               ),
             ),

@@ -276,6 +276,27 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
                 ),
               ),
               const SizedBox(height: 26),
+              if (isTvDevice)
+                _TvEpisodeStrip(
+                  episodes: eps,
+                  picked: i,
+                  onFocusEpisode: (k) {
+                    if (k != _picked) setState(() => _picked = k);
+                  },
+                  onPlayEpisode: (ep) {
+                    if (ep.upcoming) return;
+                    if (widget.onPlay != null) {
+                      widget.onPlay!(ep.number);
+                    } else if (widget.show != null && _season != null) {
+                      openPlayer(
+                        context,
+                        widget.show!,
+                        episode: PlayerEpisode(season: _season!.number, number: ep.number, name: ep.name, runtime: ep.runtime),
+                      );
+                    }
+                  },
+                )
+              else
               LayoutBuilder(
                 builder: (context, box) {
                   // About one stop per 34px, 12-30 stops; anything longer gets the zoom window.
@@ -393,8 +414,19 @@ class _SeasonNumber extends StatelessWidget {
             ],
           ),
         );
-        return Padding(
-          padding: EdgeInsets.only(bottom: horizontal ? 0 : 10, right: horizontal ? 20 : 0),
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          margin: EdgeInsets.only(bottom: horizontal ? 0 : 8, right: horizontal ? 20 : 0),
+          padding: EdgeInsets.symmetric(horizontal: isTvDevice ? 10 : 0, vertical: isTvDevice ? 6 : 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: isTvDevice && hovered ? VyseColors.accent.withValues(alpha: .22) : Colors.transparent,
+            border: Border.all(
+              color: isTvDevice && hovered ? VyseColors.accent : Colors.transparent,
+              width: isTvDevice && hovered ? 2.6 : 1,
+            ),
+            boxShadow: isTvDevice && hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .45), blurRadius: 18)] : null,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -402,8 +434,8 @@ class _SeasonNumber extends StatelessWidget {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                width: 3,
-                height: selected ? 30 : 0,
+                width: 4,
+                height: selected || (isTvDevice && hovered) ? 32 : 0,
                 margin: const EdgeInsets.only(right: 10),
                 decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(2)),
               ),
@@ -562,36 +594,148 @@ class _PlayEpisode extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: enabled ? onTap : null,
-    builder: (context, hovered, pressed) => AnimatedScale(
-      scale: pressed ? .95 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 42,
-        padding: const EdgeInsets.fromLTRB(8, 0, 20, 0),
-        decoration: BoxDecoration(
-          color: !enabled ? VyseColors.ink.withValues(alpha: .08) : (hovered ? VyseColors.strong : VyseColors.pick(0xFFF1F1F5, 0xFF1C1E28)),
-          borderRadius: BorderRadius.circular(21),
+    builder: (context, hovered, pressed) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: pressed ? .95 : (tvFocus ? 1.07 : 1),
+        duration: const Duration(milliseconds: 130),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 44,
+          padding: const EdgeInsets.fromLTRB(8, 0, 20, 0),
+          decoration: BoxDecoration(
+            color: !enabled ? VyseColors.ink.withValues(alpha: .08) : (hovered ? VyseColors.strong : VyseColors.pick(0xFFF1F1F5, 0xFF1C1E28)),
+            borderRadius: BorderRadius.circular(22),
+            border: tvFocus ? Border.all(color: VyseColors.accent, width: 3) : null,
+            boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .62), blurRadius: 22, spreadRadius: 2)] : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(color: enabled ? VyseColors.accent : VyseColors.ink.withValues(alpha: .24), shape: BoxShape.circle),
+                child: Icon(enabled ? Icons.play_arrow_rounded : Icons.schedule_rounded, size: 18, color: VyseColors.onStrong),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: enabled ? VyseColors.onStrong : VyseColors.textDim),
+              ),
+            ],
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(color: enabled ? VyseColors.accent : VyseColors.ink.withValues(alpha: .24), shape: BoxShape.circle),
-              child: Icon(enabled ? Icons.play_arrow_rounded : Icons.schedule_rounded, size: 18, color: VyseColors.onStrong),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: enabled ? VyseColors.onStrong : VyseColors.textDim),
-            ),
-          ],
-        ),
-      ),
-    ),
+      );
+    },
   );
+}
+
+/// Android TV D-Pad horizontal episode strip: moving Left/Right previews each episode live,
+/// and pressing OK on any episode starts playback immediately.
+class _TvEpisodeStrip extends StatelessWidget {
+  const _TvEpisodeStrip({
+    required this.episodes,
+    required this.picked,
+    required this.onFocusEpisode,
+    required this.onPlayEpisode,
+  });
+
+  final List<ExplorerEpisode> episodes;
+  final int picked;
+  final ValueChanged<int> onFocusEpisode;
+  final ValueChanged<ExplorerEpisode> onPlayEpisode;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'EPISODI (${episodes.length}) · Premi OK per riprodurre',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: VyseColors.accent),
+            ),
+          ),
+          SizedBox(
+            height: 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              itemCount: episodes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, idx) {
+                final ep = episodes[idx];
+                final active = idx == picked;
+                final code = 'E${ep.number.toString().padLeft(2, '0')}';
+                return Pressable(
+                  onFocusChange: (f) {
+                    if (f) onFocusEpisode(idx);
+                  },
+                  onTap: ep.upcoming ? null : () => onPlayEpisode(ep),
+                  builder: (context, hovered, pressed) => AnimatedScale(
+                    scale: pressed ? .95 : (hovered ? 1.07 : 1),
+                    duration: const Duration(milliseconds: 130),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: 196,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: hovered
+                            ? VyseColors.accent.withValues(alpha: .28)
+                            : (active ? VyseColors.ink.withValues(alpha: .14) : VyseColors.surfaceHi),
+                        border: Border.all(
+                          color: hovered ? VyseColors.accent : (active ? VyseColors.accent.withValues(alpha: .55) : VyseColors.stroke),
+                          width: hovered ? 3 : (active ? 1.6 : 1),
+                        ),
+                        boxShadow: hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .55), blurRadius: 20)] : null,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(children: [
+                            Text(
+                              code,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                                color: hovered || active ? VyseColors.accent : VyseColors.textDim,
+                              ),
+                            ),
+                            if (ep.runtime != null) ...[
+                              const SizedBox(width: 8),
+                              Text('${ep.runtime} min', style: TextStyle(fontSize: 11, color: VyseColors.textFaint)),
+                            ],
+                            const Spacer(),
+                            Icon(
+                              ep.upcoming ? Icons.schedule_rounded : Icons.play_arrow_rounded,
+                              size: 16,
+                              color: hovered ? Colors.white : VyseColors.textDim,
+                            ),
+                          ]),
+                          const SizedBox(height: 4),
+                          Text(
+                            ep.name.isEmpty ? 'Episodio ${ep.number}' : ep.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: hovered || active ? FontWeight.w800 : FontWeight.w600,
+                              color: ep.upcoming ? VyseColors.textFaint : VyseColors.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
 }
 
 /// The season as a seek bar: one stop per episode. Drag (or hover-and-click) along it and the
