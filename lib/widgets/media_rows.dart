@@ -69,7 +69,12 @@ class _ShelfState<T> extends State<Shelf<T>> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShelfHeader(title: widget.title, titleWidget: widget.titleWidget, onPrev: phone ? null : () => _page(-1), onNext: phone ? null : () => _page(1)),
+          ShelfHeader(
+            title: widget.title,
+            titleWidget: widget.titleWidget,
+            onPrev: phone || isTvDevice ? null : () => _page(-1),
+            onNext: phone || isTvDevice ? null : () => _page(1),
+          ),
           SizedBox(
             // vertical room so the hover outline isn't clipped
             height: widget.itemHeight + 8,

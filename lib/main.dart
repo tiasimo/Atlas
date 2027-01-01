@@ -38,7 +38,7 @@ void _hideSystemBars() => SystemChrome.setEnabledSystemUIMode(SystemUiMode.immer
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initDeviceType();
-  if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+  if (!kIsWeb && !isTvDevice && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
     _hideSystemBars();
     SystemChrome.setSystemUIChangeCallback((barsShowing) async {
       if (barsShowing) Future.delayed(const Duration(seconds: 3), _hideSystemBars);

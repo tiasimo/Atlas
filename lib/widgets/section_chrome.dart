@@ -79,19 +79,28 @@ class BackLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        builder: (context, hovered, _) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: hovered ? VyseColors.ink.withValues(alpha: .1) : Colors.transparent,
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.chevron_left_rounded, size: 20, color: hovered ? VyseColors.text : VyseColors.textDim),
-            Text('Indietro',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
-          ]),
-        ),
+        builder: (context, hovered, _) {
+          final tvFocus = isTvDevice && hovered;
+          return AnimatedScale(
+            scale: tvFocus ? 1.06 : 1,
+            duration: const Duration(milliseconds: 140),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: tvFocus ? VyseColors.accent.withValues(alpha: .22) : (hovered ? VyseColors.ink.withValues(alpha: .1) : Colors.transparent),
+                border: Border.all(color: tvFocus ? VyseColors.accent : Colors.transparent, width: tvFocus ? 2.2 : 1),
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .40), blurRadius: 14)] : null,
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.chevron_left_rounded, size: 20, color: hovered ? VyseColors.text : VyseColors.textDim),
+                Text('Indietro',
+                    style: TextStyle(fontSize: 13, fontWeight: tvFocus ? FontWeight.w800 : FontWeight.w600, color: hovered ? VyseColors.text : VyseColors.textDim)),
+              ]),
+            ),
+          );
+        },
       );
 }
 
@@ -152,6 +161,22 @@ class _VyseSearchFieldState extends State<VyseSearchField> {
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
     final hasText = widget.controller.text.isNotEmpty;
+    if (isTvDevice) {
+      return Row(children: [
+        Expanded(
+          child: TvTextField(
+            controller: widget.controller,
+            dialogTitle: 'Cerca su Atlas',
+            hintText: widget.hint,
+            onSubmitted: widget.onSubmit,
+          ),
+        ),
+        if (hasText) ...[
+          const SizedBox(width: 10),
+          GlassIconButton(icon: Icons.close_rounded, label: 'Cancella', size: 44, onTap: _clear),
+        ],
+      ]);
+    }
     return MouseRegion(
       cursor: SystemMouseCursors.text,
       onEnter: (_) => setState(() => _hovered = true),
@@ -247,23 +272,28 @@ class FilterChipPill extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
         builder: (context, hovered, pressed) {
+          final tvFocus = isTvDevice && hovered;
           final fg = selected ? VyseColors.onStrong : (hovered ? VyseColors.text : VyseColors.textDim);
           return AnimatedScale(
-            scale: pressed ? .94 : 1,
-            duration: const Duration(milliseconds: 120),
+            scale: pressed ? .94 : (tvFocus ? 1.07 : 1),
+            duration: const Duration(milliseconds: 130),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               padding: EdgeInsets.fromLTRB(icon == null ? 14 : 11, 8, 14, 8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                color: selected ? VyseColors.strong : VyseColors.ink.withValues(alpha: hovered ? .1 : 0),
+                color: selected
+                    ? VyseColors.strong
+                    : (tvFocus ? VyseColors.accent.withValues(alpha: .24) : VyseColors.ink.withValues(alpha: hovered ? .1 : 0)),
+                border: Border.all(color: tvFocus ? VyseColors.accent : Colors.transparent, width: tvFocus ? 2.4 : 1),
+                boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 16)] : null,
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 6)],
                 AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 220),
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg),
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(fontSize: 13, fontWeight: selected || tvFocus ? FontWeight.w800 : FontWeight.w600, color: fg),
                   child: Text(label),
                 ),
               ]),

@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../core/layout.dart' show isTvDevice;
+import '../core/layout.dart' show isTvDevice, tvPromptInput;
 import '../core/theme.dart';
 import '../data/app_settings.dart';
 
@@ -44,6 +44,7 @@ class _PressableState extends State<Pressable> {
     if (k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.accept ||
         k == LogicalKeyboardKey.gameButtonA ||
         k == LogicalKeyboardKey.space) {
       widget.onTap!();
@@ -489,9 +490,10 @@ class PillButton extends StatelessWidget {
         onTap: onTap ?? () => comingSoon(context, label),
         builder: (context, hovered, pressed) {
           final a = primary ? accent : null;
+          final tvFocus = isTvDevice && hovered;
           final fg = a != null ? (a.computeLuminance() > .3 ? Colors.black : Colors.white) : (primary ? VyseColors.onStrong : VyseColors.text);
           return AnimatedScale(
-            scale: pressed ? .95 : (hovered ? 1.03 : 1),
+            scale: pressed ? .95 : (tvFocus ? 1.06 : (hovered ? 1.03 : 1)),
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOut,
             child: AnimatedContainer(
@@ -504,11 +506,15 @@ class PillButton extends StatelessWidget {
                     ? (hovered ? Color.lerp(a, Colors.white, .15) : a)
                     : primary
                     ? (hovered ? VyseColors.strong : VyseColors.pick(0xFFF1F1F5, 0xFF1C1E28))
-                    : VyseColors.ink.withValues(alpha: hovered ? .2 : .1),
-                border: primary ? null : Border.all(color: VyseColors.ink.withValues(alpha: .14)),
-                boxShadow: primary && hovered
-                    ? [BoxShadow(color: (a ?? Colors.white).withValues(alpha: a != null ? .45 : .25), blurRadius: 24)]
-                    : null,
+                    : (tvFocus ? VyseColors.accent.withValues(alpha: .22) : VyseColors.ink.withValues(alpha: hovered ? .2 : .1)),
+                border: tvFocus
+                    ? Border.all(color: VyseColors.accent, width: 2.6)
+                    : (primary ? null : Border.all(color: VyseColors.ink.withValues(alpha: .14))),
+                boxShadow: tvFocus
+                    ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .48), blurRadius: 20)]
+                    : (primary && hovered
+                        ? [BoxShadow(color: (a ?? Colors.white).withValues(alpha: a != null ? .45 : .25), blurRadius: 24)]
+                        : null),
               ),
               child: Row(
                 mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -523,4 +529,135 @@ class PillButton extends StatelessWidget {
           );
         },
       );
+}
+
+/// D-Pad safe text input: uses a standard [TextField] on Phone/Tablet/Desktop, and on Android TV
+/// renders a clearly highlighted focusable field that opens a native Android TV EditText dialog
+/// (so Gboard TV, Google TV phone keyboard, and voice typing work without trapping D-Pad focus).
+class TvTextField extends StatelessWidget {
+  const TvTextField({
+    super.key,
+    required this.controller,
+    required this.dialogTitle,
+    this.hintText = '',
+    this.errorText,
+    this.obscureText = false,
+    this.enabled = true,
+    this.autofocus = false,
+    this.maxLength,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.style,
+    this.decoration,
+    this.focusNode,
+    this.onChanged,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String dialogTitle;
+  final String hintText;
+  final String? errorText;
+  final bool obscureText;
+  final bool enabled;
+  final bool autofocus;
+  final int? maxLength;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextStyle? style;
+  final InputDecoration? decoration;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isTvDevice) {
+      return TextField(
+        controller: controller,
+        focusNode: focusNode,
+        enabled: enabled,
+        autofocus: autofocus,
+        maxLength: maxLength,
+        obscureText: obscureText,
+        autocorrect: autocorrect,
+        enableSuggestions: enableSuggestions,
+        style: style,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        decoration: decoration ?? InputDecoration(hintText: hintText, errorText: errorText),
+      );
+    }
+
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, val, _) {
+        final raw = val.text;
+        final shown = raw.isEmpty ? hintText : (obscureText ? '•' * raw.length.clamp(6, 24) : raw);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Pressable(
+              focusNode: focusNode,
+              onTap: !enabled
+                  ? null
+                  : () async {
+                      final entered = await tvPromptInput(
+                        title: dialogTitle,
+                        hint: hintText,
+                        initial: controller.text,
+                        obscure: obscureText,
+                      );
+                      if (entered == null) return;
+                      final clean = maxLength != null && entered.length > maxLength! ? entered.substring(0, maxLength!) : entered;
+                      controller.text = clean;
+                      onChanged?.call(clean);
+                      onSubmitted?.call(clean);
+                    },
+              builder: (context, hovered, pressed) => AnimatedScale(
+                scale: pressed ? .97 : (hovered ? 1.02 : 1),
+                duration: const Duration(milliseconds: 140),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: hovered ? VyseColors.accent.withValues(alpha: .18) : VyseColors.ink.withValues(alpha: .07),
+                    border: Border.all(
+                      color: hovered ? VyseColors.accent : (errorText != null ? const Color(0xFFF26B6B) : VyseColors.stroke),
+                      width: hovered ? 2.6 : 1.2,
+                    ),
+                    boxShadow: hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .40), blurRadius: 16)] : null,
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.keyboard_rounded, size: 18, color: hovered ? VyseColors.accent : VyseColors.textDim),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        shown.isEmpty ? 'Premi OK per scrivere…' : shown,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: raw.isEmpty ? FontWeight.w500 : FontWeight.w700,
+                          color: raw.isEmpty ? VyseColors.textFaint : VyseColors.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('OK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: hovered ? VyseColors.accent : VyseColors.textFaint)),
+                  ]),
+                ),
+              ),
+            ),
+            if (errorText != null && errorText!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(errorText!, style: const TextStyle(fontSize: 12, color: Color(0xFFF26B6B), fontWeight: FontWeight.w600)),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }

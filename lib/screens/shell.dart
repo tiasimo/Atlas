@@ -111,20 +111,28 @@ class _AppShellState extends State<AppShell> {
   }
 
   KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
-    if (!isTvDevice || fullWindow.value > 0 || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!isTvDevice || fullWindow.value > 0) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    // Never intercept keys if a modal dialog or root route sits above AppShell
+    if (ModalRoute.of(context)?.isCurrent == false) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
       final current = FocusManager.instance.primaryFocus;
       if (current != null && current.focusInDirection(TraversalDirection.up)) {
         return KeyEventResult.handled;
       }
-      _focusTopBar();
+      // Only jump to the top bar on a deliberate fresh UP press (prevents overshooting while holding UP)
+      if (event is KeyDownEvent) {
+        _focusTopBar();
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
 
   KeyEventResult _onTopBarKey(FocusNode node, KeyEvent event) {
-    if (!isTvDevice || event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!isTvDevice) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (ModalRoute.of(context)?.isCurrent == false) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown) {
       _focusPage();
@@ -279,6 +287,7 @@ class _AppShellState extends State<AppShell> {
   void _select(String id) {
     if (id == _current) {
       _nav(id).currentState?.popUntil((r) => r.isFirst);
+      if (isTvDevice) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPage() : null);
       return;
     }
     _go(id);
@@ -340,8 +349,13 @@ class _AppShellState extends State<AppShell> {
     final home = NavLayout.visible.first.id;
     if (nav != null && nav.canPop()) {
       nav.pop();
+      if (isTvDevice) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPage() : null);
+    } else if (isTvDevice && !_topBarScope.hasFocus) {
+      // Standard Android TV UX: first Back press jumps focus cleanly to the Top Bar instead of killing the app
+      _focusTopBar();
     } else if (_current != home) {
       _go(home);
+      if (isTvDevice) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusTopBar() : null);
     } else {
       SystemNavigator.pop();
     }

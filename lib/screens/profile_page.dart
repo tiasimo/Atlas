@@ -14,6 +14,7 @@ import 'account_sheet.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/accent.dart';
 import '../core/layout.dart';
@@ -79,10 +80,40 @@ class _ProfilePageState extends State<ProfilePage> {
   static _Tab _last = _Tab.account;
   late _Tab _tab = widget.partyProfile ? (_last = _Tab.party) : (widget.addons ? (_last = _Tab.addons) : _last);
   final _scroll = ScrollController();
+  final _sidebarScope = FocusScopeNode(debugLabel: 'settingsSidebar');
+  final _contentScope = FocusScopeNode(debugLabel: 'settingsContent');
+  final _sideNodes = <_Tab, FocusNode>{};
+
+  FocusNode _sideNode(_Tab t) => _sideNodes.putIfAbsent(t, () => FocusNode(debugLabel: 'side/${t.name}'));
+
+  void _focusSidebar() {
+    final n = _sideNodes[_tab];
+    if (n != null && n.canRequestFocus) {
+      n.requestFocus();
+    } else {
+      _sidebarScope.requestFocus();
+    }
+  }
+
+  void _focusContent() {
+    final first = _contentScope.traversalDescendants
+        .where((n) => n.canRequestFocus && !n.skipTraversal && n.context != null)
+        .firstOrNull;
+    if (first != null) {
+      first.requestFocus();
+    } else {
+      _contentScope.requestFocus();
+    }
+  }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _sidebarScope.dispose();
+    _contentScope.dispose();
+    for (final n in _sideNodes.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -174,13 +205,51 @@ class _ProfilePageState extends State<ProfilePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   SizedBox(
-                                    width: 220,
-                                    child: Column(
-                                      children: [for (final t in _Tab.values.where((t) => t != _Tab.party)) _SideItem(tab: t, selected: _tab == t, onTap: () => _pick(t))],
+                                    width: isTvDevice ? 248 : 220,
+                                    child: FocusScope(
+                                      node: _sidebarScope,
+                                      onKeyEvent: (node, event) {
+                                        if (!isTvDevice || event is! KeyDownEvent) return KeyEventResult.ignored;
+                                        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                                          _focusContent();
+                                          return KeyEventResult.handled;
+                                        }
+                                        return KeyEventResult.ignored;
+                                      },
+                                      child: FocusTraversalGroup(
+                                        policy: OrderedTraversalPolicy(),
+                                        child: Column(
+                                          children: [
+                                            for (final t in _Tab.values.where((t) => t != _Tab.party))
+                                              _SideItem(
+                                                tab: t,
+                                                selected: _tab == t,
+                                                focusNode: _sideNode(t),
+                                                onTap: () => _pick(t),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 40),
-                                  Expanded(child: _content()),
+                                  Expanded(
+                                    child: FocusScope(
+                                      node: _contentScope,
+                                      onKeyEvent: (node, event) {
+                                        if (!isTvDevice || event is! KeyDownEvent) return KeyEventResult.ignored;
+                                        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                                          final cur = FocusManager.instance.primaryFocus;
+                                          if (cur == null || !cur.focusInDirection(TraversalDirection.left)) {
+                                            _focusSidebar();
+                                            return KeyEventResult.handled;
+                                          }
+                                        }
+                                        return KeyEventResult.ignored;
+                                      },
+                                      child: _content(),
+                                    ),
+                                  ),
                                 ],
                               ),
                           ],
@@ -337,21 +406,32 @@ class ProfileAvatar extends StatelessWidget {
 // ───────────────────────── Building blocks ─────────────────────────
 
 class _SmallButton extends StatelessWidget {
-  const _SmallButton({required this.label, required this.onTap, this.icon, this.primary = false, this.danger = false});
+  const _SmallButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.primary = false,
+    this.danger = false,
+    this.focusNode,
+  });
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
   final bool primary;
   final bool danger;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Pressable(
+    focusNode: focusNode,
     onTap: onTap,
     builder: (context, hovered, pressed) {
-      final fg = primary ? VyseColors.onStrong : (danger ? _danger : VyseColors.text);
+      final tvFocus = isTvDevice && hovered;
+      final ringColor = danger ? _danger : VyseColors.accent;
+      final fg = primary ? VyseColors.onStrong : (danger ? _danger : (tvFocus ? Colors.white : VyseColors.text));
       return AnimatedScale(
-        scale: pressed ? .95 : 1,
-        duration: const Duration(milliseconds: 120),
+        scale: pressed ? .95 : (tvFocus ? 1.07 : 1),
+        duration: const Duration(milliseconds: 130),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: EdgeInsets.fromLTRB(icon == null ? 18 : 14, 11, 18, 11),
@@ -360,8 +440,13 @@ class _SmallButton extends StatelessWidget {
             color: primary
                 ? (hovered ? VyseColors.strong : VyseColors.pick(0xFFF1F1F5, 0xFF1C1E28))
                 : danger
-                ? _danger.withValues(alpha: hovered ? .2 : .1)
-                : VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
+                ? _danger.withValues(alpha: tvFocus ? .34 : (hovered ? .2 : .1))
+                : (tvFocus ? VyseColors.accent.withValues(alpha: .28) : VyseColors.ink.withValues(alpha: hovered ? .14 : .07)),
+            border: Border.all(
+              color: tvFocus ? ringColor : Colors.transparent,
+              width: tvFocus ? 2.6 : 1,
+            ),
+            boxShadow: tvFocus ? [BoxShadow(color: ringColor.withValues(alpha: .52), blurRadius: 18)] : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -369,7 +454,7 @@ class _SmallButton extends StatelessWidget {
               if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 7)],
               Text(
                 label,
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: fg),
+                style: TextStyle(fontSize: 13.5, fontWeight: tvFocus ? FontWeight.w800 : FontWeight.w700, color: fg),
               ),
             ],
           ),
@@ -379,45 +464,80 @@ class _SmallButton extends StatelessWidget {
   );
 }
 
-/// Settings category in the left column: icon + label, a lit bar and tint when selected.
+/// Settings category in the left column: icon + label, unmistakable bright highlight on Android TV.
 class _SideItem extends StatelessWidget {
-  const _SideItem({required this.tab, required this.selected, required this.onTap});
+  const _SideItem({required this.tab, required this.selected, required this.onTap, this.focusNode});
   final _Tab tab;
   final bool selected;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
     final danger = tab == _Tab.danger;
-    final fg = danger ? _danger : (selected ? VyseColors.text : VyseColors.textDim);
+    final accentCol = danger ? _danger : VyseColors.accent;
     return Pressable(
+      focusNode: focusNode,
       onTap: onTap,
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        margin: EdgeInsets.only(bottom: 4, top: danger ? 14 : 0),
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: selected ? (danger ? _danger.withValues(alpha: .12) : VyseColors.ink.withValues(alpha: .08)) : VyseColors.ink.withValues(alpha: hovered ? .04 : 0),
-        ),
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: 3,
-              height: selected ? 18 : 0,
-              margin: const EdgeInsets.only(right: 10),
-              decoration: BoxDecoration(color: danger ? _danger : VyseColors.accent, borderRadius: BorderRadius.circular(2)),
+      builder: (context, hovered, pressed) {
+        final tvFocus = isTvDevice && hovered;
+        final fg = danger
+            ? (tvFocus ? Colors.white : _danger)
+            : (selected || tvFocus ? VyseColors.text : VyseColors.textDim);
+        return AnimatedScale(
+          scale: pressed ? .97 : (tvFocus ? 1.04 : 1),
+          duration: const Duration(milliseconds: 140),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            margin: EdgeInsets.only(bottom: 6, top: danger ? 14 : 0),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: tvFocus
+                  ? accentCol.withValues(alpha: selected ? .36 : .26)
+                  : selected
+                  ? (danger ? _danger.withValues(alpha: .16) : accentCol.withValues(alpha: .14))
+                  : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
+              border: Border.all(
+                color: tvFocus
+                    ? accentCol
+                    : (selected ? accentCol.withValues(alpha: isTvDevice ? .55 : .25) : Colors.transparent),
+                width: tvFocus ? 2.6 : (selected ? 1.4 : 1),
+              ),
+              boxShadow: tvFocus
+                  ? [BoxShadow(color: accentCol.withValues(alpha: .48), blurRadius: 20, offset: const Offset(0, 4))]
+                  : null,
             ),
-            Icon(tab.icon, size: 19, color: fg),
-            const SizedBox(width: 12),
-            Text(
-              tab.label,
-              style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: hovered && !danger ? VyseColors.text : fg),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  width: selected || tvFocus ? 4 : 0,
+                  height: selected ? 20 : (tvFocus ? 16 : 0),
+                  margin: EdgeInsets.only(right: selected || tvFocus ? 10 : 0),
+                  decoration: BoxDecoration(color: accentCol, borderRadius: BorderRadius.circular(3)),
+                ),
+                Icon(tab.icon, size: 20, color: tvFocus || selected ? accentCol : fg),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    tab.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: selected || tvFocus ? FontWeight.w800 : FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                if (selected || tvFocus)
+                  Icon(Icons.chevron_right_rounded, size: 18, color: tvFocus ? VyseColors.text : accentCol),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -549,23 +669,35 @@ class _Switch extends StatelessWidget {
     final on = value;
     return Pressable(
       onTap: () => onChanged(!on),
-      builder: (context, hovered, _) => AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        width: 50,
-        height: 28,
-        padding: const EdgeInsets.all(3),
-        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: on ? (color ?? VyseColors.accent) : VyseColors.ink.withValues(alpha: hovered ? .2 : .12),
-        ),
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(color: on ? (thumb ?? Colors.white) : Colors.white, shape: BoxShape.circle),
-        ),
-      ),
+      builder: (context, hovered, _) {
+        final tvFocus = isTvDevice && hovered;
+        return AnimatedScale(
+          scale: tvFocus ? 1.14 : 1,
+          duration: const Duration(milliseconds: 140),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: 52,
+            height: 30,
+            padding: const EdgeInsets.all(3),
+            alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              color: on ? (color ?? VyseColors.accent) : VyseColors.ink.withValues(alpha: hovered ? .24 : .12),
+              border: Border.all(
+                color: tvFocus ? (on ? Colors.white : VyseColors.accent) : Colors.transparent,
+                width: tvFocus ? 2.5 : 1,
+              ),
+              boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .55), blurRadius: 16)] : null,
+            ),
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(color: on ? (thumb ?? Colors.white) : Colors.white, shape: BoxShape.circle),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -601,18 +733,32 @@ class _Choice<T> extends StatelessWidget {
         for (final o in options)
           Pressable(
             onTap: () => onChanged(o),
-            builder: (context, hovered, _) => AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                color: o == value ? VyseColors.ink.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0),
-              ),
-              child: Text(
-                label(o),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: o == value ? VyseColors.text : VyseColors.textDim),
-              ),
-            ),
+            builder: (context, hovered, _) {
+              final tvFocus = isTvDevice && hovered;
+              return AnimatedScale(
+                scale: tvFocus ? 1.06 : 1,
+                duration: const Duration(milliseconds: 130),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: tvFocus
+                        ? VyseColors.accent.withValues(alpha: o == value ? .36 : .24)
+                        : (o == value ? VyseColors.ink.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: hovered ? .06 : 0)),
+                    border: Border.all(
+                      color: tvFocus ? VyseColors.accent : Colors.transparent,
+                      width: tvFocus ? 2.4 : 1,
+                    ),
+                    boxShadow: tvFocus ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 14)] : null,
+                  ),
+                  child: Text(
+                    label(o),
+                    style: TextStyle(fontSize: 13, fontWeight: o == value || tvFocus ? FontWeight.w800 : FontWeight.w700, color: o == value || tvFocus ? VyseColors.text : VyseColors.textDim),
+                  ),
+                ),
+              );
+            },
           ),
       ],
     ),
@@ -628,23 +774,29 @@ class _AccountTab extends StatelessWidget {
     final c = TextEditingController(text: AppSettings.displayName.value);
     final name = await showDialog<String>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => AlertDialog(
         backgroundColor: VyseColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Nome visualizzato', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        content: SizedBox(
-          width: 360,
-          child: TextField(
-            controller: c,
-            autofocus: true,
-            maxLength: 24,
-            onSubmitted: (v) => Navigator.pop(ctx, v),
-            decoration: const InputDecoration(hintText: 'Il tuo nome'),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: 360,
+            child: TvTextField(
+              controller: c,
+              dialogTitle: 'Nome visualizzato',
+              hintText: 'Il tuo nome',
+              autofocus: !isTvDevice,
+              maxLength: 24,
+              onSubmitted: (v) {
+                if (!isTvDevice) Navigator.pop(ctx, v);
+              },
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Salva')),
+          _SmallButton(label: 'Annulla', onTap: () => Navigator.pop(ctx)),
+          _SmallButton(label: 'Salva', primary: true, onTap: () => Navigator.pop(ctx, c.text)),
         ],
       ),
     );
@@ -1379,49 +1531,58 @@ class _ThemeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    builder: (context, hovered, _) => AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: selected ? theme.color : VyseColors.ink.withValues(alpha: hovered ? .2 : .06),
-          width: selected ? 1.5 : 1,
-        ),
-        boxShadow: selected ? [BoxShadow(color: theme.color.withValues(alpha: .25), blurRadius: 24, spreadRadius: -6)] : null,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: SweepGradient(colors: [theme.color, theme.color.withValues(alpha: .35), VyseColors.bg, theme.color]),
-              border: Border.all(color: VyseColors.ink.withValues(alpha: .15)),
+    builder: (context, hovered, _) {
+      final tvFocus = isTvDevice && hovered;
+      return AnimatedScale(
+        scale: tvFocus ? 1.04 : 1,
+        duration: const Duration(milliseconds: 140),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: tvFocus ? theme.color.withValues(alpha: .16) : _card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: tvFocus ? VyseColors.accent : (selected ? theme.color : VyseColors.ink.withValues(alpha: hovered ? .2 : .06)),
+              width: tvFocus ? 2.6 : (selected ? 1.5 : 1),
             ),
-            child: selected ? const Icon(Icons.check_rounded, size: 20, color: Colors.white) : null,
+            boxShadow: tvFocus
+                ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .45), blurRadius: 20)]
+                : (selected ? [BoxShadow(color: theme.color.withValues(alpha: .25), blurRadius: 24, spreadRadius: -6)] : null),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(theme.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3),
-                Text(
-                  theme.blurb,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: VyseColors.textDim),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: SweepGradient(colors: [theme.color, theme.color.withValues(alpha: .35), VyseColors.bg, theme.color]),
+                  border: Border.all(color: VyseColors.ink.withValues(alpha: .15)),
                 ),
-              ],
-            ),
+                child: selected ? const Icon(Icons.check_rounded, size: 20, color: Colors.white) : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(theme.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    Text(
+                      theme.blurb,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: VyseColors.textDim),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
 }
 
@@ -2538,8 +2699,10 @@ class _AddonsTabState extends State<_AddonsTab> {
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: TvTextField(
                         controller: _link,
+                        dialogTitle: 'Link Addon Stremio (manifest.json)',
+                        hintText: 'https://…/manifest.json  or  stremio://…',
                         enabled: !_busy,
                         onSubmitted: (_) => _install(),
                         style: const TextStyle(fontSize: 14),
@@ -2952,8 +3115,10 @@ class _AnimeReposSectionState extends State<_AnimeReposSection> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(
-                      child: TextField(
+                      child: TvTextField(
                         controller: _urlCtrl,
+                        dialogTitle: 'URL Repository Anime (anime_index.json)',
+                        hintText: 'https://.../anime_index.json',
                         enabled: !busy,
                         onSubmitted: _addUrl,
                         style: const TextStyle(fontSize: 13.5),
@@ -3329,8 +3494,14 @@ class _DebridTabState extends State<_DebridTab> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(10),
-                              color: on ? VyseColors.ink.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: hovered ? .08 : .04),
-                              border: Border.all(color: on ? VyseColors.accent.withValues(alpha: .6) : VyseColors.stroke),
+                              color: isTvDevice && hovered
+                                  ? VyseColors.accent.withValues(alpha: .26)
+                                  : (on ? VyseColors.ink.withValues(alpha: .16) : VyseColors.ink.withValues(alpha: hovered ? .08 : .04)),
+                              border: Border.all(
+                                color: isTvDevice && hovered ? VyseColors.accent : (on ? VyseColors.accent.withValues(alpha: .6) : VyseColors.stroke),
+                                width: isTvDevice && hovered ? 2.4 : 1,
+                              ),
+                              boxShadow: isTvDevice && hovered ? [BoxShadow(color: VyseColors.accent.withValues(alpha: .42), blurRadius: 16)] : null,
                             ),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               Text(o?.label ?? 'Nessuno', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on ? VyseColors.text : VyseColors.textDim)),
@@ -3360,8 +3531,10 @@ class _DebridTabState extends State<_DebridTab> {
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(
+                            child: TvTextField(
                               controller: _key,
+                              dialogTitle: 'Chiave API ${p.label}',
+                              hintText: 'Incolla la tua chiave API di ${p.label}',
                               enabled: !_busy,
                               obscureText: !_show,
                               onSubmitted: (_) => _save(),
@@ -3476,76 +3649,118 @@ class _DeviceSync extends StatelessWidget {
 
   static Future<void> _connect(BuildContext context) async {
     final c = TextEditingController();
+    final confirmFocus = FocusNode(debugLabel: 'ghConfirm');
     String? error;
     var working = false;
     await showDialog<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
           backgroundColor: VyseColors.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Collega con GitHub', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '1. Apri GitHub e crea un token (classic) con il solo permesso "gist", scadenza "No expiration".\n'
-                  '2. Copia il token e incollalo qui.\n'
-                  '3. Fai lo stesso sull\'altro dispositivo, con lo stesso token.',
-                  style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.45),
-                ),
-                const SizedBox(height: 12),
-                _SmallButton(
-                  label: 'Apri GitHub',
-                  icon: Icons.open_in_new_rounded,
-                  onTap: () => launchUrl(Uri.parse(_tokenUrl), mode: LaunchMode.externalApplication),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: c,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(hintText: 'ghp_…', errorText: error),
-                ),
-              ],
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isTvDevice
+                        ? '1. Crea su GitHub un token (classic) con permesso "gist".\n'
+                            '2. Premi OK sul campo qui sotto per aprire la tastiera Android TV (puoi anche usare l\'app Google TV sul telefono) oppure usa "Incolla".\n'
+                            '3. Scendi su "Collega" e premi OK.'
+                        : '1. Apri GitHub e crea un token (classic) con il solo permesso "gist", scadenza "No expiration".\n'
+                            '2. Copia il token e incollalo qui.\n'
+                            '3. Fai lo stesso sull\'altro dispositivo, con lo stesso token.',
+                    style: TextStyle(fontSize: 13, color: VyseColors.textDim, height: 1.45),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      if (!isTvDevice)
+                        _SmallButton(
+                          label: 'Apri GitHub',
+                          icon: Icons.open_in_new_rounded,
+                          onTap: () => launchUrl(Uri.parse(_tokenUrl), mode: LaunchMode.externalApplication),
+                        ),
+                      _SmallButton(
+                        label: 'Incolla',
+                        icon: Icons.content_paste_rounded,
+                        onTap: () async {
+                          final data = await Clipboard.getData(Clipboard.kTextPlain);
+                          final txt = data?.text?.trim() ?? '';
+                          if (txt.isNotEmpty) {
+                            c.text = txt;
+                            setState(() => error = null);
+                            if (isTvDevice) confirmFocus.requestFocus();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  TvTextField(
+                    controller: c,
+                    dialogTitle: 'Token GitHub (ghp_…)',
+                    hintText: 'ghp_…',
+                    errorText: error,
+                    enabled: !working,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onSubmitted: (_) {
+                      if (isTvDevice) confirmFocus.requestFocus();
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
-            TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('Annulla')),
-            TextButton(
-              onPressed: working
-                  ? null
-                  : () async {
-                      setState(() {
-                        working = true;
-                        error = null;
-                      });
-                      final e = await GistSync.connect(c.text);
-                      if (!ctx.mounted) return;
-                      if (e == null) {
-                        Navigator.pop(ctx);
-                      } else {
-                        setState(() {
-                          working = false;
-                          error = e;
-                        });
-                      }
-                    },
-              child: Text(working ? 'Collego…' : 'Collega'),
+            _SmallButton(
+              label: 'Annulla',
+              onTap: () {
+                if (!working) Navigator.pop(ctx);
+              },
+            ),
+            _SmallButton(
+              focusNode: confirmFocus,
+              label: working ? 'Collego…' : 'Collega',
+              primary: true,
+              onTap: () async {
+                if (working) return;
+                setState(() {
+                  working = true;
+                  error = null;
+                });
+                final e = await GistSync.connect(c.text);
+                if (!ctx.mounted) return;
+                if (e == null) {
+                  Navigator.pop(ctx);
+                } else {
+                  setState(() {
+                    working = false;
+                    error = e;
+                  });
+                }
+              },
             ),
           ],
         ),
       ),
     );
+    confirmFocus.dispose();
     c.dispose();
   }
 
   static Future<void> _disconnect(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => AlertDialog(
         backgroundColor: VyseColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -3555,8 +3770,8 @@ class _DeviceSync extends StatelessWidget {
           style: TextStyle(fontSize: 13.5, color: VyseColors.textDim),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Scollega')),
+          _SmallButton(label: 'Annulla', onTap: () => Navigator.pop(ctx, false)),
+          _SmallButton(label: 'Scollega', danger: true, onTap: () => Navigator.pop(ctx, true)),
         ],
       ),
     );

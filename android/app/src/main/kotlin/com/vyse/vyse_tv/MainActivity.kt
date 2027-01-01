@@ -114,10 +114,64 @@ class MainActivity : FlutterActivity() {
     flutterEngine.plugins.add(MpvAudio2PlayerPlugin())
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
 
-    // Atlas: report Android TV / Leanback device type to Flutter
+    // Atlas: report Android TV / Leanback device type & native TV text input dialog to Flutter
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/device").setMethodCallHandler { call, result ->
       when (call.method) {
         "isTv" -> result.success(TvDetection.isTv(this))
+        "tvPromptInput" -> {
+          val title = call.argument<String>("title") ?: "Inserisci testo"
+          val hint = call.argument<String>("hint") ?: ""
+          val initial = call.argument<String>("initial") ?: ""
+          val obscure = call.argument<Boolean>("obscure") ?: false
+          runOnUiThread {
+            var answered = false
+            fun reply(value: String?) {
+              if (!answered) {
+                answered = true
+                result.success(value)
+              }
+            }
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            val container = android.widget.FrameLayout(this).apply {
+              setPadding(pad, pad / 2, pad, pad / 4)
+            }
+            val input = android.widget.EditText(this).apply {
+              setText(initial)
+              this.hint = hint
+              isSingleLine = true
+              setTextColor(android.graphics.Color.WHITE)
+              setHintTextColor(android.graphics.Color.GRAY)
+              inputType = if (obscure) {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+              } else {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+              }
+              imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+              setSelection(text.length)
+            }
+            container.addView(input)
+            val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+              .setTitle(title)
+              .setView(container)
+              .setPositiveButton("Conferma") { _, _ -> reply(input.text.toString()) }
+              .setNegativeButton("Annulla") { _, _ -> reply(null) }
+              .setOnCancelListener { reply(null) }
+              .create()
+            input.setOnEditorActionListener { _, actionId, _ ->
+              if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                val txt = input.text.toString()
+                dlg.dismiss()
+                reply(txt)
+                true
+              } else {
+                false
+              }
+            }
+            dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            dlg.show()
+            input.requestFocus()
+          }
+        }
         else -> result.notImplemented()
       }
     }

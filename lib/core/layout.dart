@@ -29,6 +29,28 @@ Future<void> initDeviceType() async {
   }
 }
 
+/// Opens a native Android TV EditText dialog so Gboard TV, the Google TV phone keyboard,
+/// and voice input work cleanly without Flutter's TextField D-Pad focus trap.
+Future<String?> tvPromptInput({
+  required String title,
+  String hint = '',
+  String initial = '',
+  bool obscure = false,
+}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    const ch = MethodChannel('atlas/device');
+    return await ch.invokeMethod<String>('tvPromptInput', {
+      'title': title,
+      'hint': hint,
+      'initial': initial,
+      'obscure': obscure,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Windows and Linux draw their own min/max/close; macOS keeps its traffic lights.
 bool get hasCustomWindowButtons => isDesktopNative && !isMacNative;
 
